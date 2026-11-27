@@ -31,7 +31,18 @@ Atualizado em 27/11/2026. Plano de referência: `Plano_Desenvolvimento_Case_Atla
   - [x] Compose com PostgreSQL 16.16, OpenFGA v1.23.0 (memória) e LGTM 0.41.2 sobe; rede interna `internal: true`
   - [x] Build da imagem compartilhada (`docker compose build`) concluído
   - [x] Tempo de inicialização medido: agente e busca prontos em cerca de 4 s com imagem já construída (ambiente aquecido, não instalação limpa)
-- [ ] E2 a E10: não iniciadas (E2 começa agora, sob pedido de Renan)
+- [~] E2: carga e verificação concluídas e provadas; pendente a decisão de commit e um teste de integração no `cargo test`
+  - [x] Migração do CRM (`crates/seed/migrations/0001_crm.sql`): teams, users, crm_records, com CHECKs e chaves com RESTRICT
+  - [x] Gerador determinístico (função pura, semente fixa): 5 times, 50 usuários, 5.000 registros, 500 públicos, 5.550 tuplas
+  - [x] OpenFGA no PostgreSQL, em banco separado (`openfga`, papel próprio); migração em serviço one-shot
+  - [x] Modelo de autorização em `crates/seed/authz/model.json`, com wildcard tipado `user:*`
+  - [x] Carga repetível: IDs determinísticos, `ON CONFLICT DO NOTHING` e `on_duplicate: ignore`
+  - [x] Espera por prontidão do PostgreSQL e do OpenFGA antes da carga
+  - [x] `seed verify`: CRM contra a regra do plano, e para cada usuário o CRM contra o OpenFGA (1.400 cada), e usuário inexistente rejeitado
+  - [x] Provas de divergência: remover uma tupla pública faz `verify` falhar (40 usuários de outros times); recarregar restaura (0)
+  - [ ] Testes de integração no `cargo test` (hoje a checagem de acesso é um comando, `seed verify`)
+  - [ ] Commits da E2: aguardando autorização de Renan
+- [ ] E3 a E10: não iniciadas
 
 ## Ambiente (medido em 27/11/2026)
 
@@ -54,6 +65,15 @@ Atualizado em 27/11/2026. Plano de referência: `Plano_Desenvolvimento_Case_Atla
 8. **Arquivos:** o PDF do enunciado fica na pasta e é ignorado pelo `.gitignore`, por ser material de terceiros. O plano é versionado.
 9. **Nome do plano:** `Plano_Desenvolvimento_Case_Atlas.md`, sem o sufixo "(1)".
 
+- **OpenFGA no PostgreSQL** (E2), banco e papel separados do CRM, com migração do OpenFGA em serviço one-shot. Motivo: o plano exige bancos separados e o armazenamento em memória não é reprodutível entre reinícios.
+- **Verificação por listagem em streaming**, não por listagem comum: a listagem comum devolve no máximo 1.000 objetos por padrão, e cada usuário tem 1.400. Confirmado no OpenFGA 1.23.0.
+- **Escrita com `on_duplicate: ignore`:** confirmado na API 1.23.0, uma tupla repetida não gera erro. Isso torna a carga repetível.
+- **Store e modelo:** store `case-atlas` localizada pelo nome; modelo criado só se a store não tiver nenhum. Mudança de modelo exige recriar a store (o seed não migra modelos).
+- **Gerador:** semente de valores `20261127`, separada da semente do modelo do experimento (conceitos distintos). Usa splitmix64 escrito no próprio crate, sem dependência extra.
+- **Migrações:** embutidas no binário com `sqlx::migrate!`, para que a imagem não precise de arquivos extras.
+- **Conexões sem TLS** (`sqlx` e `reqwest` sem TLS): a rede Compose é interna e sem publicação de portas.
+- **Seed fora do `up`:** perfil `seed`, `restart: no`, para não entrar em loop.
+
 ## Pendências e dependências de Renan
 
 - Criar a chave no OpenRouter, com limite de crédito próprio, e exportar `OPENROUTER_API_KEY`. Não colar a chave na conversa.
@@ -63,6 +83,7 @@ Atualizado em 27/11/2026. Plano de referência: `Plano_Desenvolvimento_Case_Atla
 - Autorizar a limpeza do cache de build do Docker: `docker builder prune --filter until=168h`. Remove só cache sem uso há mais de 7 dias, até 16,6 GB. Não remove imagens, containers nem volumes. Sem essa limpeza, o build da imagem e os logs no LGTM ficam bloqueados.
 - Subir o limite da chave do OpenRouter antes da linha de base, com base na estimativa pós-piloto.
 - Autorizar piloto e orçamento. Não autorizado nesta etapa; a E1 não faz chamadas pagas.
+- Push e PR: autorizados por Renan. Publicação em branch `e2/carga-openfga-seed` (não na `main`), com PR para a `main`. O repositório é público; o e-mail de autor nos metadados dos commits já está no histórico local e foi aceito por Renan. A varredura de segredos (conteúdo e histórico) não achou valores de `.env` nem chaves.
 - ~~Autorizar, ou não, a limpeza de cache de build e imagens do Docker, para liberar espaço antes da E1.~~ Feito: `docker builder prune --filter until=168h`, aprovado por Renan. Liberou 5,18 GB (menos que a estimativa de 16,6 GB; o restante do cache recuperável é recente e não foi tocado).
 - Informar horas disponíveis, marcos e a data de apresentação.
 - Confirmar o primeiro commit. Push só com confirmação explícita.
@@ -118,3 +139,24 @@ Executadas em 27/11/2026, com o disco do host em 97%. Nenhuma chamada paga. Nenh
 - Encerramento: `docker compose ps` mostra os serviços subidos. O SIGTERM com código 0 foi verificado antes, nos containers de teste.
 - Diagnóstico do Loki: recriei o LGTM temporariamente com `ENABLE_LOGS_ALL=true` (o próprio LGTM oferece a variável) para ver os erros internos. Encontrei o aviso de disco do WAL. Depois removi a variável e recriei o LGTM com a configuração padrão. A causa exata do bloqueio anterior não foi isolada além do aviso de disco; o bloqueio desapareceu após a recriação, com o disco ainda em 97%. Isso é risco registrado, não resolvido.
 - Limitação registrada: `trace_id` aparece em todos os logs emitidos dentro de spans. Logs de bibliotecas de terceiros fora de span não foram auditados.
+
+## Verificações da E2
+
+Executadas em 27/11/2026, com o disco do host em 98% (6,5 GB livres após o build). Nenhuma chamada paga. Nenhum segredo exibido.
+
+- Migração do OpenFGA: `openfga-migrate` com `OPENFGA_DATASTORE_ENGINE=postgres`, saída `migration done`, código 0. O servidor `openfga` subiu depois dela (`/healthz` → `SERVING`).
+- Papel e banco: `infra/postgres/01-openfga.sh` aplicado ao volume existente com `docker cp` e `docker exec`. Verificado: bancos `crm` e `openfga`, papéis `atlas` e `openfga`. Uma primeira tentativa falhou sem sinal: o `docker exec` não recebeu o arquivo, e o script rodou vazio. Refeito com `docker cp`; o resultado acima é da segunda execução.
+- Sonda da API do OpenFGA antes da escrita do seed (store de teste, removida com `DELETE`, HTTP 204):
+  - `on_duplicate: ignore` aceito; tupla repetida não gera erro.
+  - Modelo com wildcard tipado aceito. `user:alice`, membro de `team:t1`, vê os dois registros do time e o público; `user:bob`, sem vínculo, vê só o público.
+- Build da imagem compartilhada com o `seed`: código 0, 176 s.
+- `docker compose --profile seed run --rm seed load`: código 0. Saída: `OPENFGA_STORE_ID=01M8F79V3Z0R8P4NZTHBPJE30R`, `OPENFGA_MODEL_ID=01M8F79V45RZM6F15QG65MQ1J3`.
+- `docker compose --profile seed run --rm seed verify`: código 0, 6,1 s:
+  - `usuarios_verificados=50`, `divergencias_crm_vs_regra=0`, `divergencias_openfga_vs_crm=0`, `usuario_inexistente_rejeitado=sim`.
+- Repetibilidade: `load` executado de novo, código 0. Contagens no banco: 5 / 50 / 5.000 / 500. Uma store `case-atlas`, o mesmo ID de store e de modelo. `verify` continua com código 0.
+- Prova de negativo: uma tupla pública (`user:*` `public` `record:…`) removida no OpenFGA. `verify` saiu com código 1 e `divergencias_openfga_vs_crm=40`. Os outros 10 usuários são do próprio time do registro e continuam vendo por pertencimento, como a regra prevê. `load` restaurou a tupla; `verify` voltou a 0.
+- Constraints do banco, em transações revertidas: `status` inválido, `amount` negativo, `visibility` fora do domínio e e-mail duplicado foram rejeitados. A contagem ficou em 5.000.
+- Testes: `cargo test --workspace`: 6 testes do `seed` e 5 dos serviços passam. `cargo clippy --workspace --all-targets -- -D warnings`: sem avisos. `cargo fmt --all -- --check`: limpo.
+- Limitações desta etapa: a verificação de acesso é um comando (`seed verify`), não um teste do `cargo test`; a imagem foi reconstruída depois da formatação e `verify` passou com ela (código 0). Cada build novo consome espaço (o último, cerca de 1,7 GB), e o disco ficou em 98% com 4,8 GB livres. Recomendo limpar o cache de build antes de qualquer nova rodada; isso depende de autorização de Renan.
+- Não feito: busca, check por candidato, cursor (E3).
+
