@@ -2,7 +2,7 @@
 
 Sistema pequeno em Rust com três componentes reais: um agente que usa tool calling com um modelo de IA, uma API de busca com PostgreSQL e autorização por OpenFGA, e a telemetria (traces, métricas e logs) dessas operações.
 
-**Estado atual: E1 aceita; E2 em andamento.** Hoje existem os dois serviços com saúde e prontidão, o Compose com PostgreSQL, OpenFGA e LGTM, e a exportação dos três sinais verificada no backend (traces no Tempo, métricas no Prometheus, logs com `trace_id` no Loki). Ainda não há busca, autorização, agente com tool calling, dados nem experimentos. Plano completo em `Plano_Desenvolvimento_Case_Atlas.md`; decisões, pendências, provas e registro de tempo e uso de IA em `WORKLOG.md`.
+**Estado atual: E1 aceita; E2 em andamento.** Existem os dois serviços com saúde e prontidão, o Compose com PostgreSQL, OpenFGA (no PostgreSQL, em banco separado) e LGTM, a exportação dos três sinais verificada no backend, e a carga determinística do CRM e das relações de autorização, com verificação de consistência. Ainda não há busca, agente com tool calling nem experimentos. Plano completo em `Plano_Desenvolvimento_Case_Atlas.md`; decisões, pendências, provas e registro de tempo e uso de IA em `WORKLOG.md`.
 
 **Uso de IA:** o código, os testes e os documentos foram produzidos com Claude Code, com revisão e decisões do autor. Os commits não trazem atribuição de IA, por política do projeto. O detalhamento está em `WORKLOG.md`, seção "Tempo e uso de IA".
 
@@ -10,7 +10,7 @@ Sistema pequeno em Rust com três componentes reais: um agente que usa tool call
 
 - Rust 1.100.0 e Cargo, para testes locais. Com rustup: `rustup toolchain install 1.100.0`.
 - Docker com Compose v2.
-- Espaço: as imagens fixadas ocupam cerca de 6 GB (a LGTM sozinha tem 3,8 GB). O build da imagem compartilhada precisa de espaço extra. Em uma máquina com 8 CPUs, 7 GB de RAM e disco de 234 GB, o disco ficou em 97–99% de uso durante a E1. Com essa folga, o LGTM limitou escritas em uma fase da E1 (ver limitações).
+- Espaço: as imagens fixadas ocupam cerca de 6 GB (a LGTM sozinha tem 3,8 GB). O build da imagem compartilhada precisa de espaço extra. Medido na E1 e na E2 em uma máquina com 8 CPUs, 7 GB de RAM e disco de 234 GB: o disco ficou em 97–98% de uso. Com essa folga, o LGTM chegou a limitar escritas em uma fase da E1 (ver limitações).
 
 ## Configuração
 
@@ -18,16 +18,19 @@ Copie `.env.example` para `.env` e preencha localmente. O `.env` nunca é versio
 
 | Variável | Uso |
 |---|---|
-| `OPENROUTER_API_KEY` | Chave do OpenRouter. Lida do ambiente pela aplicação, sem ser impressa em logs ou erros. Configure um limite de crédito na própria chave. Ainda não é usada pela E1. |
-| `POSTGRES_PASSWORD` | Senha local do PostgreSQL. Sem ela, o Compose recusa a subida. |
+| `OPENROUTER_API_KEY` | Chave do OpenRouter. Lida do ambiente pela aplicação, sem ser impressa em logs ou erros. Configure um limite de crédito na própria chave. Ainda não é usada pela E1 nem pela E2. |
+| `POSTGRES_PASSWORD` | Senha do usuário `atlas` no PostgreSQL (banco `crm`). Sem ela, o Compose recusa a subida. |
+| `OPENFGA_DB_PASSWORD` | Senha do papel `openfga` no PostgreSQL (banco `openfga`). Sem ela, o Compose recusa a subida. |
 
-Variáveis opcionais dos serviços, com padrão já definido no Compose:
+Variáveis dos serviços, com padrão já definido no Compose:
 
 | Variável | Padrão no Compose | Uso |
 |---|---|---|
 | `BIND_ADDR` | `0.0.0.0:8080` (agente) e `0.0.0.0:8081` (busca) | Endereço de escuta do serviço |
 | `AGENT_PORT` | `8080` | Porta do host publicada para o agente, em `127.0.0.1`. Use outra se `8080` estiver ocupada, como nesta máquina (`AGENT_PORT=18080`) |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `http://lgtm:4318` | Receptor OTLP/HTTP. O exportador acrescenta o caminho de cada sinal |
+| `DATABASE_URL` | montada pelo Compose no serviço `seed` | Conexão com o banco `crm` |
+| `OPENFGA_URL` | `http://openfga:8080` no serviço `seed` | API HTTP do OpenFGA |
 | `RUST_LOG` | `info` | Filtro dos logs e spans do `tracing` |
 
 ## Testes e verificações locais
@@ -38,13 +41,13 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
 ```
 
+Os testes do crate `seed` cobrem o gerador: contagens do plano, 1.400 registros por usuário, 5.550 tuplas e determinismo. Não dependem de serviços.
+
 ## Subir o ambiente
 
 ```sh
 docker compose up -d --build
 ```
-
-Build e subida medidos na E1: build em cerca de 2 min; agente e busca prontos em cerca de 4 s, com a imagem já construída. Não é medição de instalação limpa.
 
 Endpoints publicados somente em `127.0.0.1`:
 
@@ -57,11 +60,41 @@ A API de busca não é publicada no host. Para testar sua prontidão, use um con
 docker run --rm --network case-atlas_internal busybox:1.37 wget -qO- http://case-atlas-search-api-1:8081/ready
 ```
 
-Limpeza: `docker compose down` para os containers e preserva o volume do PostgreSQL. `docker compose down -v` apaga o volume e é destrutivo; use somente se quiser recomeçar do zero.
+Build e subida medidos na E1: build da imagem em cerca de 2 min; agente e busca prontos em cerca de 4 s, com a imagem já construída. Não é medição de instalação limpa.
+
+## Carga e verificação (seed)
+
+O serviço `seed` tem um perfil próprio: não sobe com o `up` normal.
+
+```sh
+# Carrega o CRM (5 times, 50 usuários, 5.000 registros, 500 públicos) e as relações no OpenFGA.
+# Imprime OPENFGA_STORE_ID e OPENFGA_MODEL_ID: guarde-os para a busca (E3).
+docker compose --profile seed run --rm seed load
+
+# Confere: contagens, CRM contra a regra do plano, e, para cada usuário, o CRM contra o OpenFGA.
+# Sai com código diferente de zero se houver divergência.
+docker compose --profile seed run --rm seed verify
+```
+
+A carga é repetível: IDs determinísticos, `ON CONFLICT DO NOTHING` no CRM e `on_duplicate: ignore` nas tuplas. Uma segunda execução reaproveita a store `case-atlas` e o modelo mais recente. Se o modelo de autorização mudar, a store precisará ser recriada: o seed não migra modelos.
+
+O modelo de autorização está em `crates/seed/authz/model.json`. Ele define `team#member`, `record#team`, `record#public` com wildcard tipado (`user:*`) e `record#viewer` como pertencimento ao time ou público.
+
+### Volume de PostgreSQL já existente
+
+O script `infra/postgres/01-openfga.sh` cria o papel e o banco do OpenFGA. O PostgreSQL só o executa em volume novo. Em volume que já existe, rode-o à mão, uma vez:
+
+```sh
+docker cp infra/postgres/01-openfga.sh case-atlas-postgres-1:/tmp/init.sh
+docker exec -e OPENFGA_DB_PASSWORD="<valor do .env>" -e POSTGRES_USER=atlas -e POSTGRES_DB=crm \
+  case-atlas-postgres-1 sh /tmp/init.sh
+```
+
+Substitua `<valor do .env>` pelo valor de `OPENFGA_DB_PASSWORD` sem colar o valor em logs. O script falha se o papel já existir; nesse caso, o banco já está criado.
 
 ## Rede
 
-- `internal`: rede sem saída para fora do host. Busca, banco, OpenFGA e LGTM ficam aqui.
+- `internal`: rede sem saída para fora do host. Busca, banco, OpenFGA, seed e LGTM ficam aqui.
 - `egress`: rede com saída, usada pelo agente. Ainda sem uso até a E4, quando o agente chamar o OpenRouter.
 
 ## Modelo e endpoint
@@ -74,10 +107,12 @@ Limpeza: `docker compose down` para os containers e preserva o volume do Postgre
 
 ## Limitações conhecidas
 
-- **Disco quase cheio:** o host está com 97% de uso (8,2 GB livres). O LGTM chegou a limitar escritas (`throttling writes`) antes da recriação. Esse bloqueio sumiu depois de recriar o LGTM, mas a causa não foi isolada além do aviso de disco. Com mais uso de disco, o risco volta.
+- **Disco quase cheio:** o host está com 97–98% de uso. O LGTM chegou a limitar escritas (`throttling writes`) durante a E1. Esse bloqueio sumiu depois de recriar o LGTM, mas a causa não foi isolada além do aviso de disco. Com mais uso de disco, o risco volta.
 - **Tempo de inicialização medido só em ambiente aquecido** (imagem já construída). Não há medição de instalação limpa; não há número para o limite de 15 minutos da entrega.
-- **Cursor por posição (E3):** a posição revela, indiretamente, quantos candidatos foram negados. O modelo não deve conseguir decodificá-la nem precisa dela. O cursor é vinculado ao usuário por HMAC e não expira.
-- **OpenFGA em memória** na E1. Na E2 passa a usar o PostgreSQL, em banco separado.
-- **Prontidão sem dependências:** nesta etapa, `/ready` só confirma que o processo subiu. A checagem de PostgreSQL e OpenFGA entra na E2.
-- **Logs fora de span:** os logs da E1 são emitidos dentro de spans (`ops.startup`, `ops.listen`, `ops.probe`), então carregam `trace_id`. Ainda não foi auditado se bibliotecas de terceiros emitem logs fora de span. Enquanto não for auditado, o requisito de `trace_id` em cada linha não está integralmente comprovado.
+- **Verificação de acesso fora do `cargo test`:** os testes automáticos cobrem o gerador. A consistência entre CRM e OpenFGA é checada pelo comando `seed verify`, que roda contra os serviços reais. Não há teste de integração no `cargo test` ainda.
+- **Limite do OpenFGA:** a verificação usa a listagem em streaming, porque a listagem comum devolve no máximo 1.000 objetos por padrão, e cada usuário tem 1.400. A busca da E3 usará `check` por candidato, não listagem.
+- **Cursor por posição (E3):** a posição revela, indiretamente, quantos candidatos foram negados. O cursor é vinculado ao usuário por HMAC e não expira. Base64url é codificação, não sigilo; o agente deve manter o cursor fora do prompt do modelo.
+- **Prontidão sem dependências:** `/ready` dos serviços só confirma que o processo subiu. A checagem de PostgreSQL e OpenFGA dentro da busca entra na E3.
+- **Logs fora de span:** os logs são emitidos dentro de spans (`ops.startup`, `ops.listen`, `ops.probe`, `ops.seed`), então carregam `trace_id`. Não foi auditado se bibliotecas de terceiros emitem logs fora de span.
 - **Chave do OpenRouter** verificada em 27/11/2026 é de conta gratuita (`is_free_tier`), com limite de US$ 0,50 configurado na chave.
+- **Segredos no Compose:** as URLs de conexão do `seed` e do OpenFGA são montadas com a senha a partir do `.env`. Ficam visíveis em `docker inspect` na máquina local. Não são publicadas em lugar nenhum.

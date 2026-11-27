@@ -25,8 +25,11 @@ services:
       POSTGRES_DB: crm
       POSTGRES_USER: atlas
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+      OPENFGA_DB_PASSWORD: ${OPENFGA_DB_PASSWORD:?defina OPENFGA_DB_PASSWORD no .env}
     volumes:
       - pgdata:/var/lib/postgresql/data
+      # Cria o papel e o banco do OpenFGA em volume novo (ver README).
+      - ./infra/postgres:/docker-entrypoint-initdb.d:ro
     networks: [internal]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U atlas -d crm"]
@@ -34,10 +37,26 @@ services:
       timeout: 3s
       retries: 20
 
-  openfga:
-    # Armazenamento em memória nesta etapa. Na E2 passa a usar o PostgreSQL, em banco separado.
+  # Migração do esquema do OpenFGA no banco `openfga`. Roda uma vez e termina.
+  openfga-migrate:
     image: openfga/openfga:v1.23.0
-    command: run --datastore-engine memory
+    command: migrate
+    environment: &openfga-db
+      OPENFGA_DATASTORE_ENGINE: postgres
+      OPENFGA_DATASTORE_URI: postgres://openfga:${OPENFGA_DB_PASSWORD:?defina OPENFGA_DB_PASSWORD no .env}@postgres:5432/openfga?sslmode=disable
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+    networks: [internal]
+
+  openfga:
+    image: openfga/openfga:v1.23.0
+    command: run
+    environment: *openfga-db
+    depends_on:
+      openfga-migrate:
+        condition: service_completed_successfully
     networks: [internal]
 
   lgtm:
@@ -56,6 +75,27 @@ services:
     ports:
       - "127.0.0.1:${AGENT_PORT:-8080}:8080"
     networks: [internal, egress]
+
+  # Carga de dados (seed load) e verificação (seed verify). Fora do `up` normal: só com
+  # `docker compose --profile seed run --rm seed load`. Não sobe em loop por causa do restart.
+  seed:
+    <<: *app
+    profiles: [seed]
+    restart: "no"
+    environment:
+      DATABASE_URL: postgres://atlas:${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}@postgres:5432/crm?sslmode=disable
+      OPENFGA_URL: http://openfga:8080
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
+    entrypoint: ["/usr/local/bin/seed"]
+    command: ["load"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      openfga:
+        condition: service_started
+      lgtm:
+        condition: service_started
+    networks: [internal]
 
   search-api:
     <<: *app
