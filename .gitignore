@@ -1,0 +1,13 @@
+# Segredos e configuração local
+.env
+
+# Builds e artefatos do Rust
+target/
+
+# Material de terceiros: o enunciado do case não é versionado
+Case Dados & IA - Atlas.pdf
+
+# Logs brutos, dumps e temporários do sistema
+*.log
+*.dump
+.DS_Store

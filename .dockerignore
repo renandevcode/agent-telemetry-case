@@ -1,0 +1,8 @@
+# Segredos: nunca entram no contexto de build nem na imagem
+.env
+
+# Repositório, builds e artefatos locais
+.git
+target/
+*.log
+*.dump
