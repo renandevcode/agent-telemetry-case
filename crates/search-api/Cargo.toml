@@ -1,0 +1,10 @@
+[package]
+name = "search-api"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+common = { path = "../common" }
+telemetry = { path = "../telemetry" }
+tokio.workspace = true

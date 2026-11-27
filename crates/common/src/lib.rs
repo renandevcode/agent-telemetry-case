@@ -1,0 +1,155 @@
+//! Peças compartilhadas pelos serviços HTTP: configuração, erros e rotas de saúde.
+
+pub mod config;
+pub mod error;
+
+use std::net::SocketAddr;
+use std::sync::OnceLock;
+
+use axum::routing::get;
+use axum::{Json, Router};
+use opentelemetry::metrics::Counter;
+use opentelemetry::{KeyValue, global};
+use serde::Serialize;
+use tracing::Instrument;
+
+#[derive(Serialize)]
+pub struct Status {
+    status: &'static str,
+}
+
+fn ok() -> Json<Status> {
+    Json(Status { status: "ok" })
+}
+
+/// Rotas comuns a todos os serviços. Liveness diz que o processo responde;
+/// readiness diz que o serviço está pronto para receber tráfego.
+///
+/// Nesta etapa, a prontidão só verifica que o processo subiu. Dependências
+/// (PostgreSQL, OpenFGA) entram na prontidão quando forem usadas (E2).
+pub fn router() -> Router {
+    Router::new()
+        .route("/health", get(liveness))
+        .route("/ready", get(readiness))
+        .fallback(error::not_found)
+}
+
+async fn liveness() -> Json<Status> {
+    let span = tracing::info_span!(
+        "ops.probe",
+        "ops.category" = "infra",
+        "probe.kind" = "liveness"
+    );
+    async {
+        record_probe("liveness");
+        ok()
+    }
+    .instrument(span)
+    .await
+}
+
+async fn readiness() -> Json<Status> {
+    let span = tracing::info_span!(
+        "ops.probe",
+        "ops.category" = "infra",
+        "probe.kind" = "readiness"
+    );
+    async {
+        record_probe("readiness");
+        tracing::info!("prontidão verificada");
+        ok()
+    }
+    .instrument(span)
+    .await
+}
+
+/// Conta as sondagens. O atributo `ops.category` separa esta métrica da de tarefas.
+fn record_probe(kind: &'static str) {
+    static COUNTER: OnceLock<Counter<u64>> = OnceLock::new();
+    let counter = COUNTER.get_or_init(|| {
+        global::meter("atlas")
+            .u64_counter("atlas.ops.probes")
+            .build()
+    });
+    counter.add(
+        1,
+        &[
+            KeyValue::new("ops.category", "infra"),
+            KeyValue::new("probe.kind", kind),
+        ],
+    );
+}
+
+/// Escuta em `addr` até Ctrl+C ou SIGTERM, e então termina as requisições em curso.
+pub async fn serve(addr: SocketAddr, app: Router) -> std::io::Result<()> {
+    let listener = tokio::net::TcpListener::bind(addr).await?;
+    let span = tracing::info_span!("ops.listen", "ops.category" = "infra");
+    span.in_scope(|| tracing::info!(%addr, "escutando HTTP"));
+    axum::serve(listener, app)
+        .with_graceful_shutdown(shutdown_signal())
+        .await
+}
+
+async fn shutdown_signal() {
+    // Erro ao instalar o tratador de Ctrl+C só ocorre sem suporte do sistema;
+    // nesse caso, o SIGTERM abaixo ainda encerra o serviço.
+    let ctrl_c = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+
+    #[cfg(unix)]
+    let terminate = async {
+        if let Ok(mut signal) =
+            tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())
+        {
+            signal.recv().await;
+        }
+    };
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+
+    tokio::select! {
+        _ = ctrl_c => {}
+        _ = terminate => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::body::{Body, to_bytes};
+    use axum::http::{Request, StatusCode};
+    use tower::ServiceExt;
+
+    async fn get(path: &str) -> (StatusCode, serde_json::Value) {
+        let response = router()
+            .oneshot(Request::get(path).body(Body::empty()).unwrap())
+            .await
+            .unwrap();
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), 4096).await.unwrap();
+        (status, serde_json::from_slice(&bytes).unwrap())
+    }
+
+    #[tokio::test]
+    async fn health_responde_ok() {
+        let (status, body) = get("/health").await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["status"], "ok");
+    }
+
+    #[tokio::test]
+    async fn ready_responde_ok() {
+        let (status, body) = get("/ready").await;
+        assert_eq!(status, StatusCode::OK);
+        assert_eq!(body["status"], "ok");
+    }
+
+    #[tokio::test]
+    async fn rota_desconhecida_usa_envelope_de_erro() {
+        let (status, body) = get("/nao-existe").await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+        assert_eq!(body["error"]["code"], "not_found");
+        assert!(body["error"]["message"].is_string());
+    }
+}
