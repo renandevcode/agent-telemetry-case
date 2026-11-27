@@ -83,7 +83,7 @@ Atualizado em 27/11/2026. Plano de referência: `Plano_Desenvolvimento_Case_Atla
 - Autorizar a limpeza do cache de build do Docker: `docker builder prune --filter until=168h`. Remove só cache sem uso há mais de 7 dias, até 16,6 GB. Não remove imagens, containers nem volumes. Sem essa limpeza, o build da imagem e os logs no LGTM ficam bloqueados.
 - Subir o limite da chave do OpenRouter antes da linha de base, com base na estimativa pós-piloto.
 - Autorizar piloto e orçamento. Não autorizado nesta etapa; a E1 não faz chamadas pagas.
-- Push e PR: autorizados por Renan. Publicação em branch `e2/carga-openfga-seed` (não na `main`), com PR para a `main`. O repositório é público; o e-mail de autor nos metadados dos commits já está no histórico local e foi aceito por Renan. A varredura de segredos (conteúdo e histórico) não achou valores de `.env` nem chaves.
+- Push e PR: autorizados por Renan. Publicação em branches `e1` e `e2` (não na `main`): PR #1 `e1` → `main` e PR #2 `e2` → `e1`. O repositório é público; o e-mail de autor nos metadados dos commits já está no histórico local e foi aceito por Renan. A varredura de segredos (conteúdo e histórico) não achou valores de `.env` nem chaves.
 - ~~Autorizar, ou não, a limpeza de cache de build e imagens do Docker, para liberar espaço antes da E1.~~ Feito: `docker builder prune --filter until=168h`, aprovado por Renan. Liberou 5,18 GB (menos que a estimativa de 16,6 GB; o restante do cache recuperável é recente e não foi tocado).
 - Informar horas disponíveis, marcos e a data de apresentação.
 - Confirmar o primeiro commit. Push só com confirmação explícita.
