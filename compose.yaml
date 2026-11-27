@@ -1,0 +1,74 @@
+# Ambiente local. Subir: `docker compose up -d --build`.
+# Apagar volumes é destrutivo e é um comando separado: `docker compose down -v`.
+#
+# Rede: `internal` não tem saída para fora do host. Busca, banco, OpenFGA e o
+# receptor de telemetria ficam ali. `egress` existe só para o agente falar com o
+# OpenRouter (usado a partir da E4). Só a API do agente e o Grafana são publicados,
+# e só em 127.0.0.1.
+
+name: case-atlas
+
+x-app: &app
+  build:
+    context: .
+    dockerfile: Dockerfile
+  image: case-atlas:local
+  restart: unless-stopped
+  depends_on:
+    lgtm:
+      condition: service_started
+
+services:
+  postgres:
+    image: postgres:16.16
+    environment:
+      POSTGRES_DB: crm
+      POSTGRES_USER: atlas
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U atlas -d crm"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  openfga:
+    # Armazenamento em memória nesta etapa. Na E2 passa a usar o PostgreSQL, em banco separado.
+    image: openfga/openfga:v1.23.0
+    command: run --datastore-engine memory
+    networks: [internal]
+
+  lgtm:
+    # Grafana, Loki, Tempo, Mimir e o receptor OTLP em uma imagem. Porta 4318: OTLP/HTTP.
+    image: grafana/otel-lgtm:0.41.2
+    ports:
+      - "127.0.0.1:3000:3000"
+    networks: [internal]
+
+  agent:
+    <<: *app
+    environment:
+      BIND_ADDR: 0.0.0.0:8080
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
+    entrypoint: ["/usr/local/bin/agent"]
+    ports:
+      - "127.0.0.1:${AGENT_PORT:-8080}:8080"
+    networks: [internal, egress]
+
+  search-api:
+    <<: *app
+    environment:
+      BIND_ADDR: 0.0.0.0:8081
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
+    entrypoint: ["/usr/local/bin/search-api"]
+    networks: [internal]
+
+networks:
+  internal:
+    internal: true
+  egress: {}
+
+volumes:
+  pgdata:
