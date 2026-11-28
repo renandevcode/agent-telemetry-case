@@ -97,6 +97,25 @@ services:
         condition: service_started
     networks: [internal]
 
+  # Testes de integração da autorização. Só com `docker compose --profile test run --rm tests`.
+  # Não publica portas: roda dentro da rede interna, como o seed.
+  tests:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: test
+    profiles: [test]
+    restart: "no"
+    environment:
+      DATABASE_URL: postgres://atlas:${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}@postgres:5432/crm?sslmode=disable
+      OPENFGA_URL: http://openfga:8080
+    depends_on:
+      postgres:
+        condition: service_healthy
+      openfga:
+        condition: service_started
+    networks: [internal]
+
   search-api:
     <<: *app
     environment:
