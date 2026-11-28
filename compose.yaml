@@ -71,7 +71,13 @@ services:
     environment:
       BIND_ADDR: 0.0.0.0:8080
       OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
+      SEARCH_API_URL: http://search-api:8081
+      # Chave do OpenRouter: só por variável de ambiente, nunca impressa. Obrigatória.
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:?defina OPENROUTER_API_KEY no .env}
     entrypoint: ["/usr/local/bin/agent"]
+    depends_on:
+      search-api:
+        condition: service_started
     ports:
       - "127.0.0.1:${AGENT_PORT:-8080}:8080"
     networks: [internal, egress]

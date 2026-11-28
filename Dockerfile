@@ -14,8 +14,12 @@ RUN cargo build --release --workspace --bins --locked
 FROM build AS test
 CMD ["cargo", "test", "--locked", "-p", "seed", "-p", "search-api", "--", "--ignored", "--test-threads=1"]
 
-# Runtime mínimo. Os binários dependem só da libc, então não há bibliotecas extras.
+# Runtime mínimo. Os binários dependem da libc e, para o agente, dos certificados do sistema
+# (ca-certificates), usados pelo cliente HTTPS do OpenRouter.
 FROM debian:trixie-slim AS runtime
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
 RUN useradd --system --uid 10001 --no-create-home app
 COPY --from=build /src/target/release/agent /usr/local/bin/agent
 COPY --from=build /src/target/release/search-api /usr/local/bin/search-api

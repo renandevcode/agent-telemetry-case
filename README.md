@@ -146,6 +146,59 @@ docker run --rm --network case-atlas_internal busybox:1.37 wget -qO- \
 - `internal`: rede sem saída para fora do host. Busca, banco, OpenFGA, seed e LGTM ficam aqui.
 - `egress`: rede com saída, usada pelo agente. Ainda sem uso até a E4, quando o agente chamar o OpenRouter.
 
+## Agente (E4)
+
+`POST /tasks` executa uma tarefa de forma síncrona: o modelo escolhe a busca, a ferramenta roda, o resultado autorizado volta ao modelo e a resposta final sai na resposta HTTP. No host, a API responde na porta `AGENT_PORT` (no `.env` local está em 8090, porque 8080 é de outro projeto).
+
+**Entrada:** `{"user_id": "<UUID>", "question": "..."}`. O `user_id` vem de quem chama, nunca do modelo: o agente o envia à busca no cabeçalho `x-user-id`. `question` tem de 1 a `AGENT_MAX_PERGUNTA_CHARS` caracteres (padrão 1000).
+
+**Saída (200):** `status: "ok"`, `resposta`, `task_id`, `trace_id`, `metricas` (`chamadas_modelo`, `buscas`, `argumentos_invalidos`, `retentativas`) e `uso` (`tokens_entrada`, `tokens_saida`, `tokens_cache`, `tokens_raciocinio`, `custo`). Campo que o provedor não informa aparece como `"indisponível"`, nunca como zero. Um total com parcela indisponível também é `"indisponível"`.
+
+**Erros:** envelope `{"error": {"code", "message", "detail"?}}`, com `task_id` e `trace_id`.
+
+| HTTP | `status` / `code` | Quando |
+|---|---|---|
+| 400 | `pedido_invalido`, `usuario_invalido`, `pergunta_invalida` | corpo fora do contrato, `user_id` que não é UUID, pergunta vazia ou longa demais |
+| 403 | `usuario_invalido` | o usuário não existe no CRM (a busca recusou) |
+| 422 | `limite_chamadas_modelo` | o limite de chamadas ao modelo acabou antes da resposta final |
+| 422 | `argumento_invalido` | o modelo mandou argumentos inválidos duas vezes |
+| 503 | `falha_dependencia` | modelo ou busca indisponível depois das retentativas; nenhuma resposta é inventada |
+| 504 | `timeout_total` | o tempo total da tarefa esgotou |
+
+**Loop:** cada resposta do modelo é guardada como veio. Cada `tool_call` recebe um resultado com o mesmo `tool_call_id`, inclusive quando há várias na mesma resposta. Argumento inválido recebe um erro estruturado na primeira vez, e o modelo pode corrigir; na segunda, a tarefa encerra. `search_records` aceita só os filtros do contrato (`texto`, `status`, `valor_min`, `valor_max`, `fechamento_de`, `fechamento_ate`, `limite`, `cursor`); campo extra é recusado.
+
+**Limites (variáveis de ambiente, com o padrão do plano):**
+
+| Variável | Padrão | Regra |
+|---|---|---|
+| `AGENT_MAX_CHAMADAS_MODELO` | 6 | conta cada tentativa, inclusive as retentativas |
+| `AGENT_MAX_BUSCAS` | 4 | excedente recebe `limite_buscas` ao modelo, sem consumir busca |
+| `AGENT_RETENTATIVAS` | 2 | só para falhas transitórias: tempo, conexão, 429 e 5xx |
+| `AGENT_ESPERA_BASE_MS` | 500 | dobra a cada retentativa (500 ms, 1 s), com teto de 30 s |
+| `AGENT_TIMEOUT_TOTAL_S` | 120 | prazo da tarefa inteira |
+| `AGENT_TIMEOUT_MODELO_S` / `AGENT_TIMEOUT_BUSCA_S` | 60 / 10 | prazo por dependência |
+| `AGENT_MAX_TOKENS` | 512 | limite de saída de cada chamada |
+
+As esperas entre retentativas ficam em spans `retry.wait`, com o atraso em milissegundos.
+
+**Modelo:** `mistralai/mistral-small-2603`, fixado no código. Cada requisição envia `provider.only = ["mistral/zdr"]`, `allow_fallbacks: false`, `require_parameters: true`, `reasoning.effort: "none"`, `temperature: 0`, `seed: 42` e `tool_choice: "auto"`. Raciocínio, temperatura e seed são melhor esforço do provedor, não garantia.
+
+**Segredo:** `OPENROUTER_API_KEY` é obrigatória e vem só do ambiente. A configuração não implementa `Debug` e os erros citam o nome da variável, nunca o valor.
+
+**Telemetria:** spans `agent.task` (com `ops.category=task`), `llm.call`, `tool.search_records`, `search.request` e `retry.wait`. Não entram pergunta, resposta, texto buscado, argumentos nem registros do CRM. Dos filtros, só os nomes aparecem (`tool.filters`, por exemplo `texto,status`). A verificação dos marcadores sintéticos nos traces e nos logs de todos os serviços foi manual, sobre o LGTM real; o procedimento e o resultado estão no WORKLOG (não há teste automático para isso).
+
+**Como rodar:**
+
+```sh
+docker compose up -d agent
+curl -s -X POST http://127.0.0.1:8090/tasks -H 'content-type: application/json' \
+  -d '{"user_id":"<UUID de um usuário do seed>","question":"Quais oportunidades estão em aberto?"}'
+```
+
+**Testes:** `cargo test -p agent` roda os testes de desenvolvimento do loop. Eles usam um OpenRouter e uma busca falsos, locais, que conferem o contrato do pedido e o `tool_call_id`. Não gastam crédito e não são o experimento. A execução real está no WORKLOG, com evidência sanitizada.
+
+**Limitações da E4:** propagação de `traceparent` para a busca fica para a E5. Latência e volume não foram medidos (E6). O custo é o que o provedor informa na resposta; a API de generation confirma o mesmo valor, mas o `/key` pode demorar a refletir o gasto.
+
 ## Modelo e endpoint
 
 - Modelo: Mistral Small 4, `mistralai/mistral-small-2603`, escolhido e aprovado pelo autor. A validação operacional ocorre no piloto.

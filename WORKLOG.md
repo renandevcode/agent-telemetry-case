@@ -42,7 +42,7 @@ Atualizado em 27/11/2026. Plano de referência: `Plano_Desenvolvimento_Case_Atla
   - [x] Testes de integração (`cargo test -- --ignored`, via `docker compose --profile test run --rm tests`): privado próprio permitido, privado de outro time negado nos dois sentidos, público permitido, usuário inexistente rejeitado
   - [x] Provas de divergência: remover uma tupla pública faz `verify` falhar (40 usuários de outros times); recarregar restaura (0)
   - [x] Commits da E2 feitos e enviados à `main` (ver histórico)
-- [~] E3: implementada e testada; aguarda aceite de Renan
+- [x] E3: aceita por Renan em 28/11/2026, com o teste de HTTP para `x-user-id` ausente e inexistente. Lacunas registradas como limitações: orçamento que acaba exatamente no último candidato, e latência (E6)
   - [x] Cliente OpenFGA movido para `common::openfga`, com span `openfga.check` por check (decisão e duração)
   - [x] Cursor por posição, assinado com HMAC-SHA256 sobre usuário e conteúdo; erro único `cursor_invalido`
   - [x] SQL fixo e parametrizado; filtros validados; ordenação estável por `id`
@@ -52,7 +52,16 @@ Atualizado em 27/11/2026. Plano de referência: `Plano_Desenvolvimento_Case_Atla
   - [x] Testes de integração: 6 da busca (autorizados, paginação atravessando negados, orçamento, cursor de outros filtros/usuários, falha do OpenFGA, inexistente) e 4 da autorização
   - [ ] Aceite de Renan
   - [ ] Push: bloqueado (ver "Publicação")
-- [ ] E4 a E10: não iniciadas
+- [~] E4: implementada, com provas reais; aguarda aceite de Renan
+  - [x] `POST /tasks` com validação de entrada e envelope de erro
+  - [x] Loop de tool calling: `tool_call_id`, várias tool calls na mesma resposta, argumento inválido com uma correção
+  - [x] Limites configuráveis (chamadas, buscas, entrada, timeouts, retentativas com espera registrada)
+  - [x] Identidade vinda da tarefa, nunca do modelo
+  - [x] Uso por chamada com ausência como "indisponível"
+  - [x] Telemetria sem conteúdo (verificado manualmente em traces e logs reais)
+  - [x] Execução real: tarefa com busca, tarefa sem resultado, falha de dependência
+  - [ ] Aceite de Renan; push feito por Renan
+- [ ] E5 a E10: não iniciadas
 
 ## Ambiente (medido em 27/11/2026)
 
@@ -290,4 +299,79 @@ Lacunas registradas como limitações: (1) orçamento que acaba exatamente no ú
 - Horas reais e data de apresentação.
 - Aceite da E3.
 - Push de `b2d9f77` e dos commits da E3: Renan executa; o assistente não tenta de novo.
+
+## Decisões da E4
+
+- **Identidade:** `user_id` vem do corpo da tarefa (fixado por quem chama); a busca recebe o `x-user-id` do agente. O modelo não tem argumento de identidade (o schema recusa campos extras).
+- **Contagem:** chamadas ao modelo contam cada tentativa, inclusive as retentativas, porque cada uma pode custar. Buscas contam as executadas; buscas além do teto recebem `limite_buscas` sem consumir.
+- **Argumento inválido:** a primeira ocorrência volta ao modelo como erro estruturado; a segunda encerra a tarefa com `argumento_invalido`. As duas são contadas em `argumentos_invalidos`.
+- **Falha de dependência:** modelo ou busca indisponíveis depois das retentativas encerram a tarefa com `falha_dependencia` (503). Nada é inventado nem parcial.
+- **Uso:** `Option` em cada campo. Total com parcela ausente vira `"indisponível"`. Custo: o valor que o provedor informa na resposta.
+- **Modelo e provedor:** fixados no código (`mistralai/mistral-small-2603`, `mistral/zdr`). Trocar exige mudança de código e registro aqui.
+- **TLS:** o `reqwest` do workspace não tinha TLS. Habilitado o feature `rustls` no agente (traz `aws-lc-rs`), e a imagem de execução instala `ca-certificates`. Dependência nova, registrada aqui.
+- **Porta local:** `AGENT_PORT=8090` no `.env` local, porque 8080 é de outro projeto. O padrão do Compose não mudou.
+- **Sem `Debug` na configuração:** ela guarda a chave do OpenRouter.
+
+## Gasto da E4
+
+Autorização de Renan (28/11/2026): até US$ 0,30 de gasto acumulado, só para desenvolver e verificar a E4. Sem piloto e sem carga.
+
+| Execução | Custo medido | Fonte |
+|---|---|---|
+| Tarefa A (busca, 2 chamadas) | US$ 0,00028545 | agente e API de generation (7,125e-05 + 2,142e-04), batem |
+| Tarefa B (sem resultado, 2 chamadas) | US$ 0,00004782 | agente (uso informado pelo provedor) |
+| Tarefa F (falha de busca, 1 chamada) | US$ 0,00001677 | agente e API de generation |
+| **Total da E4** | **US$ 0,00035004** | medido |
+
+- `/key` lido logo após as três execuções: `usage` US$ 0,00033807. Uma segunda leitura, depois da API de generation, mostrou `usage` US$ 0,00035484. Esse valor é exatamente o uso anterior à E4 (US$ 0,0000048) mais o total medido (US$ 0,00035004). A primeira leitura estava defasada e não incluía a tarefa F. `limit` 3 e `limit_remaining` 2,99964516 na segunda leitura.
+- Teto da E4: US$ 0,30. Usado: US$ 0,00035004. Restante: US$ 0,29964996.
+- Limite da chave: US$ 3 (Renan subiu). Saldo: US$ 2,99964516.
+
+## Verificações da E4
+
+Executadas em 28/11/2026.
+
+- `cargo fmt --all -- --check`: ok.
+- `cargo clippy --workspace --all-targets -- -D warnings`: saída 0.
+- `cargo test -p agent`: 23 passed, 0 failed. São 13 unitários (validação, corpo da requisição, uso e totais, espera, HTTP) e 10 do loop. **Os 10 do loop usam OpenRouter e busca falsos, locais.** Eles conferem o contrato do pedido e o `tool_call_id`. São testes de desenvolvimento, não o experimento.
+- Testes do loop (falsos): tarefa com busca; argumento inválido (uma correção, depois encerra); limite de chamadas (6 chamadas, 4 buscas); múltiplas tool calls com resultados associados; tarefa sem resultado; falha do modelo depois de 2 retentativas (3 chamadas contadas); falha da busca (porta fechada); usuário sem CRM (403 → `usuario_invalido`); timeout total (a contagem sobrevive); uso ausente como "indisponível".
+- Testes de HTTP do agente (sem rede): pergunta vazia, `user_id` que não é UUID, campo desconhecido.
+
+## Evidência sanitizada: execução real
+
+Ambiente: Compose local, `agent` com `search-api` real, PostgreSQL e OpenFGA com a carga do seed. Usuário de teste: um usuário do seed (ID omitido). IDs de geração e de trace omitidos.
+
+- **Tarefa A** — pergunta: "Quais oportunidades estão em aberto? Liste até três." Resultado: `ok`, 1 busca, 2 chamadas ao modelo, 0 argumentos inválidos, 0 retentativas, 3.278 ms. Uso: 1.263 tokens de entrada, 160 de saída, custo US$ 0,00028545, cache 0, raciocínio 0. Verificação na API de generation: as duas gerações usaram o provedor `Mistral`, com `native_tokens_reasoning` 0 e latência de 543 a 589 ms no provedor.
+- **Tarefa B** — pergunta com marcador sintético, sobre um texto inexistente. Resultado: `ok`, 1 busca, 2 chamadas, resposta "Não há registros.". Uso: 894 de entrada, 29 de saída, cache 768, custo US$ 0,00004782.
+- **Tarefa F** — com a `search-api` parada: HTTP 503, `falha_dependencia`, 1 chamada ao modelo, 1 busca, 2 retentativas, motivo `conexão indisponível`. Nenhuma resposta. Custo do modelo: US$ 0,00001677, conferido na API de generation. Depois, a `search-api` voltou.
+
+**Privacidade (verificação manual, em 28/11/2026):**
+
+- Marcadores sintéticos na pergunta da tarefa B: `MARCADOR_SINTETICO_E4` e o termo buscado `zzqxmarcador9`.
+- Trace da tarefa B no Tempo (6.009 bytes, 4 tipos de span: `agent.task`, `llm.call`, `search.request`, `tool.search_records`): **0 ocorrências** de cada marcador.
+- Loki, todos os serviços, últimas 2 h: **0 ocorrências** de cada marcador.
+- Controle positivo, com a mesma forma de consulta e um texto conhecido (`tarefa concluída`): 2 ocorrências. A consulta funciona.
+- `trace_id` da tarefa B: presente nos metadados do log do agente (`tarefa concluída`). Ele não aparece no corpo da linha.
+
+## Divergência de histórico (28/11/2026)
+
+- `origin/main` está em `7276306` (o commit de E3, sem o HTTP test).
+- `main` local está em `ae3368e`: o mesmo commit, reescrito com `--amend` para incluir o teste de HTTP e o `Cargo.lock`. Esses amends foram feitos com a `main` como HEAD, o que não era o que eu pretendia. **Não há push, e o remoto não foi alterado.**
+- A tentativa de fast-forward da `e3` para a `main` foi negada pelo classificador de ações. O estado ficou assim.
+- Para alinhar, a opção mais limpa é `git reset --soft origin/main` (nenhum commit publicado é reescrito, porque o `7276306` já está no remoto), seguido de um commit novo com o teste de HTTP. Isso reescreve o histórico local não publicado. Depende de aprovação de Renan.
+
+## Limitações da E4
+
+- A recusa por argumento inválido e o limite de chamadas foram exercitados só com o falso, não com o modelo real. A tarefa real não os provocou, e forçar isso gastaria crédito sem ganho de evidência.
+- Propagação de `traceparent` para a busca: E5.
+- Latência e volume: E6. Os números de tempo acima são de execuções isoladas, não medição.
+- `reasoning.effort: none` e `seed` são melhor esforço: o provedor reportou raciocínio zero, mas isso não é garantia.
+- Disco em 89% (25 GB livres) depois do build da imagem do agente. O aviso é acima de 90%. Não limpei cache de build.
+
+## Pendências com Renan (E4)
+
+- Aceite da E4.
+- Decidir a divergência de histórico entre `main` local e `origin/main` (ver acima).
+- Push: Renan faz, quando aceitar.
+- Horas reais e data de apresentação.
 
