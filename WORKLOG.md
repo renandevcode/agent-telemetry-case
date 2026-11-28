@@ -228,7 +228,7 @@ Executadas em 28/11/2026. Nenhuma chamada paga.
 - Chamada real para um usuário do seed (`usuario.t01.u01`), `status=open`, `limite=3`: 3 registros, sem interrupção, com cursor, e com campos esperados.
 - Testes de integração: `docker compose --profile test run --rm --build tests`:
   - `seed`: `test result: ok. 4 passed; 0 failed; 6 filtered out`.
-  - `search-api`: `test result: ok. 8 passed; 0 failed; 14 filtered out; finished in 29.66s`.
+  - `search-api`: `test result: ok. 10 passed; 0 failed; 14 filtered out; finished in 34.83s` (inclui os dois testes HTTP de 403).
   - Código de saída 0.
 - Falhas encontradas e corrigidas durante a verificação:
   - Imagem de teste antiga: o `docker compose run` não reconstrói a imagem sozinho; passou a ser usado `--build`.
@@ -244,7 +244,7 @@ Aceite da E3 (plano, seção E3):
 | Paginação atravessa negados sem perder registros | `integracao::paginacao_sem_perda_nem_duplicacao_atravessa_negados`: status `open`, limite 7, com negados confirmados pela contagem |
 | Nenhum SQL livre | `busca::campo_desconhecido_nos_filtros_e_recusado` (unitário). O SQL fixo e parametrizado é verificado por leitura de `db.rs`, não por teste |
 | Falha do OpenFGA impede devolução | `integracao::falha_do_openfga_nao_libera_registros` |
-| Usuário não substituível por argumento da ferramenta | `http::tests::user_id_no_corpo_e_recusado` (unitário). Identidade só pelo cabeçalho: verificada à mão (422 com `user_id` no corpo, 403 sem usuário válido) |
+| Usuário não substituível por argumento da ferramenta | `http::tests::user_id_no_corpo_e_recusado` (unitário). Identidade só pelo cabeçalho: `integracao::http_sem_x_user_id_retorna_403` e `integracao::http_usuario_inexistente_retorna_403` (HTTP, roteador direto) |
 
 Testes de cursor (plano, seção E3):
 
@@ -263,7 +263,7 @@ Interrupção por orçamento (retorno: indicação explícita, sem afirmar fim):
 | Orçamento de 10 interrompe e o cursor completa o conjunto | `integracao::orcamento_interrompe_e_o_cursor_continua` |
 | Em todas as páginas, interrupção nunca vem sem cursor | `integracao::orcamento_nunca_declara_fim_com_interrupcao` |
 
-Lacunas conhecidas: ausência de `x-user-id` (403) não tem teste automático de HTTP; orçamento que acaba exatamente no último candidato não tem teste dedicado; latência não foi medida (E6).
+Lacunas registradas como limitações: (1) orçamento que acaba exatamente no último candidato não tem teste dedicado; (2) latência não foi medida (fica para a E6).
 
 ## Limitações da E3
 

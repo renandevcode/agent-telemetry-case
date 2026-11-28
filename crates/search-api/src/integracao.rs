@@ -289,6 +289,49 @@ async fn falha_do_openfga_nao_libera_registros() {
     );
 }
 
+// Chama o roteador HTTP direto (sem porta). `usuario` é o cabeçalho x-user-id, se enviado.
+async fn post_busca(estado: Estado, usuario: Option<&str>) -> axum::http::StatusCode {
+    use axum::body::Body;
+    use axum::http::Request;
+    use tower::ServiceExt;
+
+    let mut pedido = Request::builder()
+        .method("POST")
+        .uri("/records/search")
+        .header("content-type", "application/json");
+    if let Some(valor) = usuario {
+        pedido = pedido.header("x-user-id", valor);
+    }
+    let pedido = pedido.body(Body::from("{}")).expect("pedido montado");
+    crate::http::rotas(estado)
+        .oneshot(pedido)
+        .await
+        .expect("roteador não falha")
+        .status()
+}
+
+// Sem x-user-id, a identidade não existe: a API recusa com 403 antes de qualquer consulta.
+#[tokio::test]
+#[ignore = "integração: requer PostgreSQL e OpenFGA com a carga do seed"]
+async fn http_sem_x_user_id_retorna_403() {
+    let (estado, _pool) = ambiente().await;
+    assert_eq!(
+        post_busca(estado, None).await,
+        axum::http::StatusCode::FORBIDDEN
+    );
+}
+
+#[tokio::test]
+#[ignore = "integração: requer PostgreSQL e OpenFGA com a carga do seed"]
+async fn http_usuario_inexistente_retorna_403() {
+    let (estado, _pool) = ambiente().await;
+    let nil = Uuid::nil().to_string();
+    assert_eq!(
+        post_busca(estado, Some(&nil)).await,
+        axum::http::StatusCode::FORBIDDEN
+    );
+}
+
 #[tokio::test]
 #[ignore = "integração: requer PostgreSQL e OpenFGA com a carga do seed"]
 async fn usuario_inexistente_e_rejeitado() {

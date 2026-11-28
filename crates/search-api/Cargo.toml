@@ -18,3 +18,7 @@ telemetry = { path = "../telemetry" }
 tokio.workspace = true
 tracing.workspace = true
 uuid = { version = "1.29.3", features = ["serde"] }
+
+# Testes de HTTP chamam o roteador direto, sem abrir porta. Mesma versão já usada pelo common.
+[dev-dependencies]
+tower.workspace = true
