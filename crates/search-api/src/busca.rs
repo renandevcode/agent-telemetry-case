@@ -1,0 +1,311 @@
+// Lógica da busca autorizada. Para cada candidato, um check no OpenFGA decide se o
+// registro volta. Falha do OpenFGA aborta a busca inteira: nada é liberado por fallback.
+
+use common::openfga::Client;
+use serde::Serialize;
+use sqlx::PgPool;
+use uuid::Uuid;
+
+use crate::cursor::{self, CursorInvalido};
+use crate::db::{self, FiltrosSql, Registro};
+
+pub const LIMITE_PADRAO: usize = 20;
+pub const LIMITE_MAXIMO: usize = 100;
+// Candidatos examinados por chamada. Acima disso, a busca devolve o que tem e um cursor.
+pub const ORCAMENTO_PADRAO: usize = 500;
+// Tamanho do lote lido do banco. Não afeta o resultado: só o número de idas ao banco.
+const TAMANHO_LOTE: usize = 50;
+const TEXTO_MAXIMO: usize = 200;
+const STATUS_VALIDOS: [&str; 3] = ["open", "won", "lost"];
+
+#[derive(Debug)]
+pub enum ErroBusca {
+    FiltroInvalido(&'static str),
+    CursorInvalido,
+    UsuarioInvalido,
+    Autorizacao(String),
+    Banco(sqlx::Error),
+}
+
+impl From<CursorInvalido> for ErroBusca {
+    fn from(_: CursorInvalido) -> Self {
+        ErroBusca::CursorInvalido
+    }
+}
+
+// Filtros recebidos do cliente. Todos opcionais.
+#[derive(Debug, Default, Clone, PartialEq, Eq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Filtros {
+    pub texto: Option<String>,
+    pub status: Option<String>,
+    pub valor_min: Option<String>,
+    pub valor_max: Option<String>,
+    pub fechamento_de: Option<String>,
+    pub fechamento_ate: Option<String>,
+}
+
+impl Filtros {
+    pub fn validar(&self) -> Result<(), ErroBusca> {
+        if let Some(t) = &self.texto
+            && t.chars().count() > TEXTO_MAXIMO
+        {
+            return Err(ErroBusca::FiltroInvalido("texto longo demais"));
+        }
+        if let Some(s) = &self.status
+            && !STATUS_VALIDOS.contains(&s.as_str())
+        {
+            return Err(ErroBusca::FiltroInvalido("status inválido"));
+        }
+        for valor in [&self.valor_min, &self.valor_max].into_iter().flatten() {
+            if !valor_valido(valor) {
+                return Err(ErroBusca::FiltroInvalido("valor inválido"));
+            }
+        }
+        for data in [&self.fechamento_de, &self.fechamento_ate]
+            .into_iter()
+            .flatten()
+        {
+            if !data_valida(data) {
+                return Err(ErroBusca::FiltroInvalido("data inválida"));
+            }
+        }
+        Ok(())
+    }
+
+    // Representação canônica para o fingerprint. JSON escapa cada valor, então duas
+    // combinações diferentes de filtros nunca produzem a mesma string.
+    pub fn canonico(&self) -> String {
+        let campos = [
+            &self.texto,
+            &self.status,
+            &self.valor_min,
+            &self.valor_max,
+            &self.fechamento_de,
+            &self.fechamento_ate,
+        ];
+        serde_json::to_string(&campos).unwrap_or_default()
+    }
+}
+
+// Valor monetário: dígitos, com no máximo duas casas decimais. Ex.: "10", "10.5", "10.50".
+fn valor_valido(v: &str) -> bool {
+    let mut partes = v.splitn(2, '.');
+    let inteiro = partes.next().unwrap_or("");
+    let decimal = partes.next();
+    !inteiro.is_empty()
+        && inteiro.bytes().all(|b| b.is_ascii_digit())
+        && inteiro.len() <= 12
+        && decimal
+            .is_none_or(|d| (1..=2).contains(&d.len()) && d.bytes().all(|b| b.is_ascii_digit()))
+}
+
+// Data no formato AAAA-MM-DD. O banco confirma a data real; aqui só o formato.
+fn data_valida(d: &str) -> bool {
+    let b = d.as_bytes();
+    b.len() == 10
+        && b[4] == b'-'
+        && b[7] == b'-'
+        && b.iter()
+            .enumerate()
+            .all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
+}
+
+// Padrão LIKE com % em volta; escapa \, % e _ do texto do usuário.
+fn padrao_like(texto: &str) -> String {
+    let escapado: String = texto
+        .chars()
+        .flat_map(|c| match c {
+            '\\' | '%' | '_' => vec!['\\', c],
+            outro => vec![outro],
+        })
+        .collect();
+    format!("%{escapado}%")
+}
+
+#[derive(Clone)]
+pub struct Estado {
+    pub pool: PgPool,
+    pub fga: Client,
+    pub store: String,
+    pub modelo: String,
+    pub chave: Vec<u8>,
+}
+
+#[derive(Debug, Serialize, PartialEq, Eq)]
+pub struct Resposta {
+    pub registros: Vec<Registro>,
+    pub proximo_cursor: Option<String>,
+    pub interrompido_por_orcamento: bool,
+}
+
+pub async fn buscar(
+    estado: &Estado,
+    usuario: Uuid,
+    filtros: &Filtros,
+    limite: usize,
+    cursor: Option<&str>,
+    orcamento: usize,
+) -> Result<Resposta, ErroBusca> {
+    filtros.validar()?;
+    if limite == 0 || limite > LIMITE_MAXIMO {
+        return Err(ErroBusca::FiltroInvalido("limite fora de 1 a 100"));
+    }
+    if !db::usuario_existe(&estado.pool, usuario)
+        .await
+        .map_err(ErroBusca::Banco)?
+    {
+        return Err(ErroBusca::UsuarioInvalido);
+    }
+
+    let usuario_txt = usuario.to_string();
+    let fingerprint = cursor::fingerprint(&filtros.canonico());
+    let mut posicao = match cursor {
+        None => 0,
+        Some(token) => cursor::decodificar(&estado.chave, &usuario_txt, &fingerprint, token)?,
+    };
+
+    let padrao = filtros.texto.as_deref().map(padrao_like);
+    let sql = FiltrosSql {
+        status: filtros.status.as_deref(),
+        padrao_texto: padrao.as_deref(),
+        valor_min: filtros.valor_min.as_deref(),
+        valor_max: filtros.valor_max.as_deref(),
+        fechamento_de: filtros.fechamento_de.as_deref(),
+        fechamento_ate: filtros.fechamento_ate.as_deref(),
+    };
+
+    let span = tracing::info_span!(
+        "busca.registros",
+        examinados = tracing::field::Empty,
+        retornados = tracing::field::Empty
+    );
+    let _enter = span.enter();
+
+    let mut registros = Vec::with_capacity(limite);
+    let mut examinados = 0usize;
+    let mut interrompido = false;
+    let mut fim = false;
+
+    'paginas: loop {
+        if registros.len() == limite {
+            break;
+        }
+        if examinados >= orcamento {
+            interrompido = true;
+            break;
+        }
+        let lote = db::candidatos(&estado.pool, &sql, posicao as i64, TAMANHO_LOTE as i64)
+            .await
+            .map_err(ErroBusca::Banco)?;
+        if lote.is_empty() {
+            fim = true;
+            break;
+        }
+        let tamanho_lote = lote.len();
+        for candidato in lote {
+            if registros.len() == limite {
+                break 'paginas;
+            }
+            if examinados >= orcamento {
+                interrompido = true;
+                break 'paginas;
+            }
+            examinados += 1;
+            posicao += 1;
+            if autorizado(estado, usuario, candidato.id).await? {
+                registros.push(candidato);
+            }
+        }
+        if tamanho_lote < TAMANHO_LOTE {
+            fim = true;
+            break;
+        }
+    }
+
+    span.record("examinados", examinados);
+    span.record("retornados", registros.len());
+
+    let proximo_cursor = if fim {
+        None
+    } else {
+        Some(cursor::codificar(
+            &estado.chave,
+            &usuario_txt,
+            &fingerprint,
+            posicao,
+        )?)
+    };
+    Ok(Resposta {
+        registros,
+        proximo_cursor,
+        interrompido_por_orcamento: interrompido,
+    })
+}
+
+// Um check por candidato, sequencial (linha de base do plano). Erro do OpenFGA vira erro da busca.
+async fn autorizado(estado: &Estado, usuario: Uuid, registro: Uuid) -> Result<bool, ErroBusca> {
+    estado
+        .fga
+        .check(
+            &estado.store,
+            &estado.modelo,
+            &format!("user:{usuario}"),
+            "viewer",
+            &format!("record:{registro}"),
+        )
+        .await
+        .map_err(|e| ErroBusca::Autorizacao(e.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn valores_aceitam_so_decimal_com_ate_duas_casas() {
+        for ok in ["0", "10", "10.5", "10.50", "999999999999"] {
+            assert!(valor_valido(ok), "{ok} deve ser aceito");
+        }
+        for ruim in ["", ".5", "10.", "10.555", "1e3", "-1", "10,50", "abc"] {
+            assert!(!valor_valido(ruim), "{ruim:?} deve ser recusado");
+        }
+    }
+
+    #[test]
+    fn datas_exigem_formato_aaaa_mm_dd() {
+        assert!(data_valida("2026-01-31"));
+        for ruim in ["2026-1-31", "31/01/2026", "2026-01-3", "20260131"] {
+            assert!(!data_valida(ruim), "{ruim} deve ser recusada");
+        }
+    }
+
+    #[test]
+    fn status_fora_do_dominio_e_recusado() {
+        let f = Filtros {
+            status: Some("archived".into()),
+            ..Filtros::default()
+        };
+        assert!(matches!(f.validar(), Err(ErroBusca::FiltroInvalido(_))));
+    }
+
+    #[test]
+    fn texto_do_usuario_e_escapado_no_like() {
+        assert_eq!(padrao_like("50%_off\\x"), "%50\\%\\_off\\\\x%");
+        assert_eq!(padrao_like("abc"), "%abc%");
+    }
+
+    #[test]
+    fn canonico_distingue_combinacoes_com_separador_no_valor() {
+        let a = Filtros {
+            texto: Some("x|status=won".into()),
+            ..Filtros::default()
+        };
+        let b = Filtros {
+            texto: Some("x".into()),
+            status: Some("won".into()),
+            ..Filtros::default()
+        };
+        assert_ne!(a.canonico(), b.canonico());
+    }
+}

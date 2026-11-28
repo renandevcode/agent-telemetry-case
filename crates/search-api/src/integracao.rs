@@ -1,0 +1,241 @@
+// Testes de integração da busca. Rodam contra o PostgreSQL e o OpenFGA reais, com a carga
+// do `seed load` já feita. Marcados com #[ignore]; ver README, seção "Testes de integração".
+//
+// O resultado esperado vem do SQL do CRM (regra: público ou do próprio time), não do
+// OpenFGA. Assim o teste compara a busca contra uma referência independente.
+
+use std::env;
+use std::time::Duration;
+
+use common::openfga::Client;
+use sqlx::PgPool;
+use uuid::Uuid;
+
+use crate::busca::{self, ErroBusca, Estado, Filtros, Resposta};
+
+async fn ambiente() -> (Estado, PgPool) {
+    let database_url = env::var("DATABASE_URL").expect("DATABASE_URL precisa estar definido");
+    let openfga_url = env::var("OPENFGA_URL").expect("OPENFGA_URL precisa estar definido");
+    let store = env::var("OPENFGA_STORE_ID").expect("OPENFGA_STORE_ID precisa estar definido");
+    let modelo = env::var("OPENFGA_MODEL_ID").expect("OPENFGA_MODEL_ID precisa estar definido");
+    let chave = env::var("CURSOR_HMAC_KEY").expect("CURSOR_HMAC_KEY precisa estar definida");
+    let pool = crate::db::connect_with_retry(&database_url, 5, Duration::from_secs(1))
+        .await
+        .expect("conexão com o PostgreSQL");
+    let fga = Client::new(&openfga_url).expect("cliente do OpenFGA");
+    fga.wait_ready(10, Duration::from_secs(1))
+        .await
+        .expect("OpenFGA deve estar pronto");
+    let estado = Estado {
+        pool: pool.clone(),
+        fga,
+        store,
+        modelo,
+        chave: chave.into_bytes(),
+    };
+    (estado, pool)
+}
+
+// Usuário do seed pelo e-mail sintético. `t` e `u` são índices a partir de 0, como no
+// gerador; o e-mail usa rótulos a partir de 1 (t01, u01).
+async fn usuario(pool: &PgPool, t: usize, u: usize) -> Uuid {
+    let email = format!("usuario.t{:02}.u{:02}@example.invalid", t + 1, u + 1);
+    sqlx::query_scalar("SELECT id FROM users WHERE email = $1")
+        .bind(email)
+        .fetch_one(pool)
+        .await
+        .expect("usuário do seed deve existir")
+}
+
+// Referência independente: registros que o CRM diz que o usuário pode ver, do filtro de status, em ordem por id.
+async fn esperado(pool: &PgPool, usuario: Uuid, status: Option<&str>) -> Vec<Uuid> {
+    sqlx::query_scalar(
+        "SELECT r.id FROM crm_records r
+         JOIN users u ON u.id = $1
+         WHERE (r.visibility = 'public' OR r.team_id = u.team_id)
+           AND ($2::text IS NULL OR r.status = $2)
+         ORDER BY r.id",
+    )
+    .bind(usuario)
+    .bind(status)
+    .fetch_all(pool)
+    .await
+    .expect("consulta de referência")
+}
+
+fn filtro_status(status: &str) -> Filtros {
+    Filtros {
+        status: Some(status.to_string()),
+        ..Filtros::default()
+    }
+}
+
+// Percorre todas as páginas. Devolve os IDs na ordem recebida.
+async fn todas_as_paginas(
+    estado: &Estado,
+    usuario: Uuid,
+    filtros: &Filtros,
+    limite: usize,
+    orcamento: usize,
+) -> Vec<Uuid> {
+    let mut ids = Vec::new();
+    let mut cursor: Option<String> = None;
+    loop {
+        let resp: Resposta = busca::buscar(
+            estado,
+            usuario,
+            filtros,
+            limite,
+            cursor.as_deref(),
+            orcamento,
+        )
+        .await
+        .expect("busca deve funcionar");
+        ids.extend(resp.registros.iter().map(|r| r.id));
+        match resp.proximo_cursor {
+            Some(c) => cursor = Some(c),
+            None => break,
+        }
+    }
+    ids
+}
+
+#[tokio::test]
+#[ignore = "integração: requer PostgreSQL e OpenFGA com a carga do seed"]
+async fn resultados_somente_autorizados() {
+    let (estado, pool) = ambiente().await;
+    let u = usuario(&pool, 0, 0).await;
+    let obtidos = todas_as_paginas(&estado, u, &Filtros::default(), 100, 100_000).await;
+    let referencia = esperado(&pool, u, None).await;
+    assert_eq!(
+        referencia.len(),
+        1_400,
+        "usuário do time-01 deve ter 1.400 acessos"
+    );
+    assert_eq!(
+        obtidos, referencia,
+        "busca deve devolver exatamente o conjunto autorizado, em ordem"
+    );
+}
+
+#[tokio::test]
+#[ignore = "integração: requer PostgreSQL e OpenFGA com a carga do seed"]
+async fn paginacao_sem_perda_nem_duplicacao_atravessa_negados() {
+    let (estado, pool) = ambiente().await;
+    let u = usuario(&pool, 1, 3).await;
+    let filtros = filtro_status("open");
+    let obtidos = todas_as_paginas(&estado, u, &filtros, 7, 100_000).await;
+    let referencia = esperado(&pool, u, Some("open")).await;
+
+    let unicos: std::collections::BTreeSet<_> = obtidos.iter().collect();
+    assert_eq!(
+        unicos.len(),
+        obtidos.len(),
+        "nenhum registro pode repetir entre páginas"
+    );
+    assert_eq!(
+        obtidos, referencia,
+        "nenhum autorizado pode se perder nas páginas"
+    );
+
+    // Prova de que a paginação atravessou negados: há mais candidatos com esse status do que o usuário vê.
+    let candidatos: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM crm_records WHERE status = 'open'")
+            .fetch_one(&pool)
+            .await
+            .expect("contagem");
+    assert!(
+        candidatos as usize > referencia.len(),
+        "o cenário precisa ter negados no meio"
+    );
+}
+
+#[tokio::test]
+#[ignore = "integração: requer PostgreSQL e OpenFGA com a carga do seed"]
+async fn orcamento_interrompe_e_o_cursor_continua() {
+    let (estado, pool) = ambiente().await;
+    let u = usuario(&pool, 2, 5).await;
+    let filtros = filtro_status("won");
+
+    // Orçamento pequeno: a primeira chamada deve reportar interrupção, com cursor para continuar.
+    let primeira = busca::buscar(&estado, u, &filtros, 50, None, 10)
+        .await
+        .expect("busca");
+    assert!(
+        primeira.interrompido_por_orcamento,
+        "orçamento de 10 deve interromper"
+    );
+    assert!(
+        primeira.proximo_cursor.is_some(),
+        "interrompida deve devolver cursor"
+    );
+
+    let obtidos = todas_as_paginas(&estado, u, &filtros, 50, 10).await;
+    let referencia = esperado(&pool, u, Some("won")).await;
+    assert_eq!(
+        obtidos, referencia,
+        "continuar com cursor deve completar o conjunto sem perda"
+    );
+}
+
+#[tokio::test]
+#[ignore = "integração: requer PostgreSQL e OpenFGA com a carga do seed"]
+async fn cursor_de_outros_filtros_e_de_outro_usuario_sao_rejeitados() {
+    let (estado, pool) = ambiente().await;
+    let ana = usuario(&pool, 0, 1).await;
+    let bruno = usuario(&pool, 3, 2).await;
+    let resp = busca::buscar(&estado, ana, &filtro_status("open"), 5, None, 100_000)
+        .await
+        .expect("busca");
+    let cursor = resp.proximo_cursor.expect("precisa de cursor para testar");
+
+    let outros_filtros = busca::buscar(
+        &estado,
+        ana,
+        &filtro_status("won"),
+        5,
+        Some(&cursor),
+        100_000,
+    )
+    .await;
+    assert!(
+        matches!(outros_filtros, Err(ErroBusca::CursorInvalido)),
+        "cursor de outros filtros"
+    );
+
+    let outro_usuario = busca::buscar(
+        &estado,
+        bruno,
+        &filtro_status("open"),
+        5,
+        Some(&cursor),
+        100_000,
+    )
+    .await;
+    assert!(
+        matches!(outro_usuario, Err(ErroBusca::CursorInvalido)),
+        "cursor de outro usuário"
+    );
+}
+
+#[tokio::test]
+#[ignore = "integração: requer PostgreSQL e OpenFGA com a carga do seed"]
+async fn falha_do_openfga_nao_libera_registros() {
+    let (mut estado, pool) = ambiente().await;
+    // Aponta para uma porta fechada: qualquer check falha.
+    estado.fga = Client::new("http://127.0.0.1:9").expect("cliente");
+    let u = usuario(&pool, 0, 0).await;
+    let resultado = busca::buscar(&estado, u, &Filtros::default(), 10, None, 100).await;
+    assert!(
+        matches!(resultado, Err(ErroBusca::Autorizacao(_))),
+        "falha de autorização deve abortar"
+    );
+}
+
+#[tokio::test]
+#[ignore = "integração: requer PostgreSQL e OpenFGA com a carga do seed"]
+async fn usuario_inexistente_e_rejeitado() {
+    let (estado, _pool) = ambiente().await;
+    let resultado = busca::buscar(&estado, Uuid::nil(), &Filtros::default(), 10, None, 100).await;
+    assert!(matches!(resultado, Err(ErroBusca::UsuarioInvalido)));
+}
