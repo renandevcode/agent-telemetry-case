@@ -6,6 +6,7 @@ use std::error::Error;
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use tracing::Instrument;
 use uuid::Uuid;
 
 // Tupla do OpenFGA: quem (`user`) tem qual `relation` sobre qual `object`.
@@ -173,10 +174,8 @@ impl Client {
         Ok(())
     }
 
-    // Check: o usuário tem `relation` sobre o objeto? É a consulta que a busca fará por
-    // candidato (E3). `object` no formato `record:<uuid>`; `user` no formato `user:<uuid>`.
-    // Hoje só os testes de integração a chamam; a busca da E3 também usará.
-    #[allow(dead_code)]
+    // Check: o usuário tem `relation` sobre o objeto? É a consulta que a busca faz por
+    // candidato. `object` no formato `record:<uuid>`; `user` no formato `user:<uuid>`.
     pub async fn check(
         &self,
         store_id: &str,
@@ -190,26 +189,34 @@ impl Client {
             "authorization_model_id": model_id,
         });
         // Span cliente por check: duração e decisão, para a telemetria da busca (plano, seção 6).
+        // O `.instrument` entra no span só enquanto o future é consultado. Um guard de
+        // `span.enter()` mantido através do `.await` vazaria o span para outras tarefas.
         let span = tracing::info_span!(
             "openfga.check",
             "openfga.operation" = "check",
             "openfga.allowed" = tracing::field::Empty
         );
-        let _enter = span.enter();
-        let value: Value = self
-            .http
-            .post(format!("{}/stores/{store_id}/check", self.base))
-            .json(&body)
-            .send()
-            .await?
-            .error_for_status()?
-            .json()
-            .await?;
-        let allowed = value["allowed"]
-            .as_bool()
-            .ok_or("resposta de check sem campo allowed")?;
-        span.record("openfga.allowed", allowed);
-        Ok(allowed)
+        let decisao: Result<bool, Box<dyn Error>> = async {
+            let value: Value = self
+                .http
+                .post(format!("{}/stores/{store_id}/check", self.base))
+                .json(&body)
+                .send()
+                .await?
+                .error_for_status()?
+                .json()
+                .await?;
+            let allowed = value["allowed"]
+                .as_bool()
+                .ok_or("resposta de check sem campo allowed")?;
+            Ok(allowed)
+        }
+        .instrument(span.clone())
+        .await;
+        if let Ok(allowed) = &decisao {
+            span.record("openfga.allowed", *allowed);
+        }
+        decisao
     }
 
     // Objetos `record` que o usuário pode ver, pela listagem em streaming. Diferente da
@@ -252,5 +259,55 @@ impl Client {
             out.insert(Uuid::parse_str(id)?);
         }
         Ok(out)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use axum::{Json, Router, routing::post};
+    use tokio::net::TcpListener;
+
+    // Servidor que responde só depois de um atraso, para o check ficar pendente.
+    async fn decisao_atrasada() -> Json<Value> {
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        Json(json!({"allowed": true}))
+    }
+
+    // Um guard de span mantido em `enter()` atravessando um `.await` vaza: enquanto o check
+    // espera, outra tarefa do mesmo thread veria o span `openfga.check` como ativo.
+    #[tokio::test]
+    async fn span_do_check_nao_vaza_para_outras_tarefas_durante_a_espera() {
+        let _subscriber = tracing::subscriber::set_default(tracing_subscriber::registry());
+
+        let app = Router::new().route("/stores/{store}/check", post(decisao_atrasada));
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("porta local");
+        let addr = listener.local_addr().expect("endereço local");
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+        let cliente = Client::new(&format!("http://{addr}")).expect("cliente");
+
+        // Tarefa observadora: no mesmo thread (runtime current_thread do teste), pergunta
+        // qual span está ativo enquanto o check espera a resposta.
+        let observador = tokio::spawn(async {
+            let mut nomes = Vec::new();
+            for _ in 0..8 {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+                nomes.push(tracing::Span::current().metadata().map(|m| m.name()));
+            }
+            nomes
+        });
+
+        let permitido = cliente
+            .check("loja", "modelo", "user:x", "viewer", "record:y")
+            .await
+            .expect("check");
+        assert!(permitido);
+        let nomes = observador.await.expect("observador");
+        assert!(
+            nomes.iter().all(|n| *n != Some("openfga.check")),
+            "span do check vazou para outra tarefa: {nomes:?}"
+        );
     }
 }
