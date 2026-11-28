@@ -20,14 +20,27 @@ pub const DATASET_SEED: u64 = 20_261_127;
 const NAMESPACE: Uuid = Uuid::from_u128(0x6c1f_0a7e_2b1d_4a3e_9c4f_7d2e_8b1a_0f35);
 
 const STATUSES: [&str; 3] = ["open", "won", "lost"];
-const TITLES: [&str; 6] = [
+const TITLES: [&str; 10] = [
     "Renovação de contrato",
     "Expansão de licenças",
     "Piloto de integração",
     "Treinamento da equipe",
     "Migração de dados",
     "Suporte anual",
+    "Consultoria de implantação",
+    "Consultoria em dados",
+    "Consultoria jurídica",
+    "Consultoria de processos",
 ];
+const DESCRIPTIONS: [&str; 4] = [
+    "Projeto de consultoria em processos comerciais",
+    "Renovação com revisão de preço",
+    "Ampliação de uso no segundo semestre",
+    "Acordo de suporte técnico e consultoria",
+];
+// Número de empresas sintéticas. A escolha usa o mínimo de dois sorteios, o que dá
+// frequências bem diferentes entre elas (algumas aparecem muito, outras pouco).
+const COMPANY_COUNT: u64 = 20;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Team {
@@ -122,6 +135,8 @@ pub fn generate() -> Dataset {
                 "public"
             };
             let title = TITLES[rng.below(TITLES.len() as u64) as usize];
+            let description = DESCRIPTIONS[rng.below(DESCRIPTIONS.len() as u64) as usize];
+            let company = rng.below(COMPANY_COUNT).min(rng.below(COMPANY_COUNT));
             let status = STATUSES[rng.below(STATUSES.len() as u64) as usize];
             let amount_cents = 100 + rng.below(1_000_000) as i64;
             // Um em cada dez registros fica sem data prevista, para cobrir o caso nulo.
@@ -134,8 +149,8 @@ pub fn generate() -> Dataset {
                 id: stable_id(&format!("record-{t}-{k}")),
                 team_id: team.id,
                 title: title.to_string(),
-                company_name: format!("Companhia exemplo {:02}", k % 20 + 1),
-                description: format!("Oportunidade sintética {t}-{k}"),
+                company_name: format!("Companhia exemplo {:02}", company + 1),
+                description: format!("{description} ({t}-{k})"),
                 status,
                 visibility,
                 amount_cents,
@@ -230,6 +245,31 @@ mod tests {
         // 50 de pertencimento + 5.000 registro–time + 500 públicos.
         let ds = generate();
         assert_eq!(tuples(&ds).len(), 5_550);
+    }
+
+    #[test]
+    fn titulos_e_empresas_tem_termos_e_frequencias_variadas() {
+        let ds = generate();
+        let consultoria = ds
+            .records
+            .iter()
+            .filter(|r| r.title.to_lowercase().contains("consultoria"))
+            .count();
+        assert!(
+            consultoria > 0,
+            "precisa haver títulos com o termo consultoria"
+        );
+
+        let mut por_empresa = std::collections::BTreeMap::new();
+        for r in &ds.records {
+            *por_empresa.entry(r.company_name.as_str()).or_insert(0usize) += 1;
+        }
+        let maior = por_empresa.values().max().copied().unwrap_or(0);
+        let menor = por_empresa.values().min().copied().unwrap_or(0);
+        assert!(
+            maior >= 3 * menor,
+            "frequências parecidas demais: {maior} x {menor}"
+        );
     }
 
     #[test]
