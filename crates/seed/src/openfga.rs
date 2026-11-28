@@ -166,6 +166,36 @@ impl Client {
         Ok(())
     }
 
+    // Check: o usuário tem `relation` sobre o objeto? É a consulta que a busca fará por
+    // candidato (E3). `object` no formato `record:<uuid>`; `user` no formato `user:<uuid>`.
+    // Hoje só os testes de integração a chamam; a busca da E3 também usará.
+    #[allow(dead_code)]
+    pub async fn check(
+        &self,
+        store_id: &str,
+        model_id: &str,
+        user: &str,
+        relation: &str,
+        object: &str,
+    ) -> Result<bool, Box<dyn Error>> {
+        let body = json!({
+            "tuple_key": { "user": user, "relation": relation, "object": object },
+            "authorization_model_id": model_id,
+        });
+        let value: Value = self
+            .http
+            .post(format!("{}/stores/{store_id}/check", self.base))
+            .json(&body)
+            .send()
+            .await?
+            .error_for_status()?
+            .json()
+            .await?;
+        value["allowed"]
+            .as_bool()
+            .ok_or_else(|| "resposta de check sem campo allowed".into())
+    }
+
     // Objetos `record` que o usuário pode ver, pela listagem em streaming. Diferente da
     // listagem comum, o streaming não tem o teto de 1.000 resultados (padrão do servidor).
     pub async fn viewable_records(

@@ -11,6 +11,9 @@ mod dataset;
 mod db;
 mod openfga;
 
+#[cfg(test)]
+mod integracao;
+
 use std::env;
 use std::error::Error;
 use std::time::Duration;
