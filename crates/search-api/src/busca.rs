@@ -4,6 +4,7 @@
 use common::openfga::Client;
 use serde::Serialize;
 use sqlx::PgPool;
+use tracing::Instrument;
 use uuid::Uuid;
 
 use crate::cursor::{self, CursorInvalido};
@@ -47,10 +48,14 @@ pub struct Filtros {
 
 impl Filtros {
     pub fn validar(&self) -> Result<(), ErroBusca> {
-        if let Some(t) = &self.texto
-            && t.chars().count() > TEXTO_MAXIMO
-        {
-            return Err(ErroBusca::FiltroInvalido("texto longo demais"));
+        if let Some(t) = &self.texto {
+            if t.chars().count() > TEXTO_MAXIMO {
+                return Err(ErroBusca::FiltroInvalido("texto longo demais"));
+            }
+            // NUL e outros controles não existem em texto do PostgreSQL: recusar aqui evita 500.
+            if t.chars().any(char::is_control) {
+                return Err(ErroBusca::FiltroInvalido("texto com caractere de controle"));
+            }
         }
         if let Some(s) = &self.status
             && !STATUS_VALIDOS.contains(&s.as_str())
@@ -109,6 +114,26 @@ fn data_valida(d: &str) -> bool {
         && b.iter()
             .enumerate()
             .all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
+        && data_real(d)
+}
+
+// Data que existe no calendário (ano bissexto incluso). O formato já foi checado.
+fn data_real(d: &str) -> bool {
+    let ano = d.get(0..4).and_then(|v| v.parse::<u32>().ok());
+    let mes = d.get(5..7).and_then(|v| v.parse::<u32>().ok());
+    let dia = d.get(8..10).and_then(|v| v.parse::<u32>().ok());
+    let (Some(ano), Some(mes), Some(dia)) = (ano, mes, dia) else {
+        return false;
+    };
+    let bissexto = ano % 4 == 0 && (ano % 100 != 0 || ano % 400 == 0);
+    let dias = match mes {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if bissexto => 29,
+        2 => 28,
+        _ => return false,
+    };
+    (1..=dias).contains(&dia)
 }
 
 // Padrão LIKE com % em volta; escapa \, % e _ do texto do usuário.
@@ -180,67 +205,72 @@ pub async fn buscar(
         examinados = tracing::field::Empty,
         retornados = tracing::field::Empty
     );
-    let _enter = span.enter();
+    // O corpo roda dentro do span só enquanto é consultado. Não usamos `span.enter()` aqui:
+    // um guard mantido através dos `.await` vazaria o span para outras tarefas.
+    let resultado: Result<Resposta, ErroBusca> = async {
+        let mut registros = Vec::with_capacity(limite);
+        let mut examinados = 0usize;
+        let mut interrompido = false;
+        let mut fim = false;
 
-    let mut registros = Vec::with_capacity(limite);
-    let mut examinados = 0usize;
-    let mut interrompido = false;
-    let mut fim = false;
-
-    'paginas: loop {
-        if registros.len() == limite {
-            break;
-        }
-        if examinados >= orcamento {
-            interrompido = true;
-            break;
-        }
-        let lote = db::candidatos(&estado.pool, &sql, posicao as i64, TAMANHO_LOTE as i64)
-            .await
-            .map_err(ErroBusca::Banco)?;
-        if lote.is_empty() {
-            fim = true;
-            break;
-        }
-        let tamanho_lote = lote.len();
-        for candidato in lote {
+        'paginas: loop {
             if registros.len() == limite {
-                break 'paginas;
+                break;
             }
             if examinados >= orcamento {
                 interrompido = true;
-                break 'paginas;
+                break;
             }
-            examinados += 1;
-            posicao += 1;
-            if autorizado(estado, usuario, candidato.id).await? {
-                registros.push(candidato);
+            let lote = db::candidatos(&estado.pool, &sql, posicao as i64, TAMANHO_LOTE as i64)
+                .await
+                .map_err(ErroBusca::Banco)?;
+            if lote.is_empty() {
+                fim = true;
+                break;
+            }
+            let tamanho_lote = lote.len();
+            for candidato in lote {
+                if registros.len() == limite {
+                    break 'paginas;
+                }
+                if examinados >= orcamento {
+                    interrompido = true;
+                    break 'paginas;
+                }
+                examinados += 1;
+                posicao += 1;
+                if autorizado(estado, usuario, candidato.id).await? {
+                    registros.push(candidato);
+                }
+            }
+            if tamanho_lote < TAMANHO_LOTE {
+                fim = true;
+                break;
             }
         }
-        if tamanho_lote < TAMANHO_LOTE {
-            fim = true;
-            break;
-        }
+
+        span.record("examinados", examinados);
+        span.record("retornados", registros.len());
+
+        let proximo_cursor = if fim {
+            None
+        } else {
+            Some(cursor::codificar(
+                &estado.chave,
+                &usuario_txt,
+                &fingerprint,
+                posicao,
+            )?)
+        };
+        Ok(Resposta {
+            registros,
+            proximo_cursor,
+            interrompido_por_orcamento: interrompido,
+        })
     }
-
-    span.record("examinados", examinados);
-    span.record("retornados", registros.len());
-
-    let proximo_cursor = if fim {
-        None
-    } else {
-        Some(cursor::codificar(
-            &estado.chave,
-            &usuario_txt,
-            &fingerprint,
-            posicao,
-        )?)
-    };
-    Ok(Resposta {
-        registros,
-        proximo_cursor,
-        interrompido_por_orcamento: interrompido,
-    })
+    .instrument(span.clone())
+    .await;
+    resultado
 }
 
 // Um check por candidato, sequencial (linha de base do plano). Erro do OpenFGA vira erro da busca.
@@ -278,6 +308,41 @@ mod tests {
         for ruim in ["2026-1-31", "31/01/2026", "2026-01-3", "20260131"] {
             assert!(!data_valida(ruim), "{ruim} deve ser recusada");
         }
+    }
+
+    #[test]
+    fn datas_impossiveis_sao_recusadas() {
+        for ruim in [
+            "2026-02-31",
+            "2026-02-29",
+            "2026-13-01",
+            "2026-00-10",
+            "2026-04-31",
+        ] {
+            assert!(!data_valida(ruim), "{ruim} não existe no calendário");
+        }
+        for ok in ["2028-02-29", "2026-02-28", "2026-12-31"] {
+            assert!(data_valida(ok), "{ok} existe");
+        }
+    }
+
+    #[test]
+    fn texto_com_nul_ou_controle_e_recusado() {
+        for ruim in ["a\u{0}b", "linha\nnova", "tab\tx"] {
+            let f = Filtros {
+                texto: Some(ruim.into()),
+                ..Filtros::default()
+            };
+            assert!(
+                matches!(f.validar(), Err(ErroBusca::FiltroInvalido(_))),
+                "{ruim:?}"
+            );
+        }
+        let ok = Filtros {
+            texto: Some("consultoria jurídica".into()),
+            ..Filtros::default()
+        };
+        assert!(ok.validar().is_ok());
     }
 
     #[test]

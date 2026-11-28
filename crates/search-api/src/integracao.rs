@@ -290,7 +290,7 @@ async fn falha_do_openfga_nao_libera_registros() {
 }
 
 // Chama o roteador HTTP direto (sem porta). `usuario` é o cabeçalho x-user-id, se enviado.
-async fn post_busca(estado: Estado, usuario: Option<&str>) -> axum::http::StatusCode {
+async fn post_busca(estado: Estado, usuario: Option<&str>, corpo: &str) -> axum::http::StatusCode {
     use axum::body::Body;
     use axum::http::Request;
     use tower::ServiceExt;
@@ -302,7 +302,9 @@ async fn post_busca(estado: Estado, usuario: Option<&str>) -> axum::http::Status
     if let Some(valor) = usuario {
         pedido = pedido.header("x-user-id", valor);
     }
-    let pedido = pedido.body(Body::from("{}")).expect("pedido montado");
+    let pedido = pedido
+        .body(Body::from(corpo.to_string()))
+        .expect("pedido montado");
     crate::http::rotas(estado)
         .oneshot(pedido)
         .await
@@ -316,7 +318,7 @@ async fn post_busca(estado: Estado, usuario: Option<&str>) -> axum::http::Status
 async fn http_sem_x_user_id_retorna_403() {
     let (estado, _pool) = ambiente().await;
     assert_eq!(
-        post_busca(estado, None).await,
+        post_busca(estado, None, "{}").await,
         axum::http::StatusCode::FORBIDDEN
     );
 }
@@ -327,7 +329,7 @@ async fn http_usuario_inexistente_retorna_403() {
     let (estado, _pool) = ambiente().await;
     let nil = Uuid::nil().to_string();
     assert_eq!(
-        post_busca(estado, Some(&nil)).await,
+        post_busca(estado, Some(&nil), "{}").await,
         axum::http::StatusCode::FORBIDDEN
     );
 }
@@ -338,4 +340,22 @@ async fn usuario_inexistente_e_rejeitado() {
     let (estado, _pool) = ambiente().await;
     let resultado = busca::buscar(&estado, Uuid::nil(), &Filtros::default(), 10, None, 100).await;
     assert!(matches!(resultado, Err(ErroBusca::UsuarioInvalido)));
+}
+
+// Entrada impossível ou perigosa é recusada com 400, nunca chega ao banco (que daria 500).
+#[tokio::test]
+#[ignore = "integração: requer PostgreSQL e OpenFGA com a carga do seed"]
+async fn http_data_impossivel_e_nul_devolvem_400() {
+    let (estado, pool) = ambiente().await;
+    let u = usuario(&pool, 0, 0).await.to_string();
+    let data = r#"{"filtros":{"fechamento_ate":"2026-02-31"}}"#;
+    let nul = "{\"filtros\":{\"texto\":\"a\\u0000b\"}}";
+    assert_eq!(
+        post_busca(estado.clone(), Some(&u), data).await,
+        axum::http::StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        post_busca(estado, Some(&u), nul).await,
+        axum::http::StatusCode::BAD_REQUEST
+    );
 }

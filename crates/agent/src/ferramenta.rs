@@ -58,10 +58,13 @@ pub fn definicao() -> Value {
 
 /// Valida os argumentos. Devolve o motivo em uma frase curta, que vai ao modelo.
 pub fn validar(args: &Argumentos) -> Result<(), &'static str> {
-    if let Some(texto) = &args.texto
-        && texto.chars().count() > TEXTO_MAXIMO
-    {
-        return Err("texto passa de 200 caracteres");
+    if let Some(texto) = &args.texto {
+        if texto.chars().count() > TEXTO_MAXIMO {
+            return Err("texto passa de 200 caracteres");
+        }
+        if texto.chars().any(char::is_control) {
+            return Err("texto tem caractere de controle");
+        }
     }
     if let Some(status) = &args.status
         && !["open", "won", "lost"].contains(&status.as_str())
@@ -106,14 +109,34 @@ fn valor_valido(v: &str) -> bool {
             .is_none_or(|d| (1..=2).contains(&d.len()) && d.bytes().all(|b| b.is_ascii_digit()))
 }
 
+// Mesma regra da search-api: formato e data que existe no calendário.
 fn data_valida(d: &str) -> bool {
     let b = d.as_bytes();
-    b.len() == 10
+    let formato = b.len() == 10
         && b[4] == b'-'
         && b[7] == b'-'
         && b.iter()
             .enumerate()
-            .all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
+            .all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit());
+    formato && data_real(d)
+}
+
+fn data_real(d: &str) -> bool {
+    let ano = d.get(0..4).and_then(|v| v.parse::<u32>().ok());
+    let mes = d.get(5..7).and_then(|v| v.parse::<u32>().ok());
+    let dia = d.get(8..10).and_then(|v| v.parse::<u32>().ok());
+    let (Some(ano), Some(mes), Some(dia)) = (ano, mes, dia) else {
+        return false;
+    };
+    let bissexto = ano % 4 == 0 && (ano % 100 != 0 || ano % 400 == 0);
+    let dias = match mes {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if bissexto => 29,
+        2 => 28,
+        _ => return false,
+    };
+    (1..=dias).contains(&dia)
 }
 
 /// Nomes dos filtros usados, sem valores. É o que vai para a telemetria.
@@ -256,6 +279,13 @@ mod tests {
         ] {
             assert_eq!(validar(&args(json)), Err(motivo), "{json}");
         }
+    }
+
+    #[test]
+    fn data_impossivel_e_texto_com_nul_sao_recusados() {
+        assert!(validar(&args(r#"{"fechamento_ate":"2026-02-31"}"#)).is_err());
+        assert!(validar(&args(r#"{"fechamento_de":"2028-02-29"}"#)).is_ok());
+        assert!(validar(&args(r#"{"texto":"a\u0000b"}"#)).is_err());
     }
 
     #[test]
