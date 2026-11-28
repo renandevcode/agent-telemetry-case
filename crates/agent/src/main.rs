@@ -9,6 +9,8 @@ mod openrouter;
 mod rede;
 
 #[cfg(test)]
+mod isolamento;
+#[cfg(test)]
 mod testes;
 
 #[tokio::main]

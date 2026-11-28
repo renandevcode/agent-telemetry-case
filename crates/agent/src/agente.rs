@@ -66,6 +66,9 @@ pub struct Contagem {
     pub argumentos_invalidos: u64,
     pub retentativas: u64,
     pub totais: Totais,
+    /// IDs de registros que a busca devolveu ao modelo. Existe só para o teste de isolamento
+    /// verificar a permissão. Nunca vai para a resposta, para log ou para a telemetria.
+    pub ids_devolvidos: Vec<Uuid>,
 }
 
 impl Contagem {
@@ -76,6 +79,7 @@ impl Contagem {
             argumentos_invalidos: 0,
             retentativas: 0,
             totais: Totais::zerado(),
+            ids_devolvidos: Vec::new(),
         }
     }
 }
@@ -384,7 +388,15 @@ async fn executar_ferramenta_dentro(
     contagem.buscas += 1;
     let corpo = ferramenta::corpo(&args);
     let valor = buscar_com_retentativas(estado, usuario, &corpo, contagem).await?;
-    let quantos = valor["registros"].as_array().map_or(0, Vec::len);
+    let registros = valor["registros"].as_array();
+    let quantos = registros.map_or(0, Vec::len);
+    if let Some(lista) = registros {
+        contagem.ids_devolvidos.extend(
+            lista
+                .iter()
+                .filter_map(|r| r["id"].as_str()?.parse::<Uuid>().ok()),
+        );
+    }
     span.record("tool.result_count", quantos as u64);
     span.record("tool.outcome", "ok");
     Ok(valor)

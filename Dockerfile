@@ -5,14 +5,28 @@
 # Versão fixada: 1.100.0 (rust:1.100.0-slim-trixie). Atualize aqui, não com "latest".
 FROM rust:1.100.0-slim-trixie AS build
 WORKDIR /src
+# Camada 1 (cache de dependências): só manifestos e fontes vazias. Esta camada compila as
+# dependências e só é refeita quando Cargo.toml, Cargo.lock ou a lista de crates mudam.
 COPY Cargo.toml Cargo.lock ./
+COPY crates/common/Cargo.toml crates/common/
+COPY crates/telemetry/Cargo.toml crates/telemetry/
+COPY crates/agent/Cargo.toml crates/agent/
+COPY crates/search-api/Cargo.toml crates/search-api/
+COPY crates/seed/Cargo.toml crates/seed/
+RUN for c in common telemetry; do mkdir -p crates/$c/src && echo "" > crates/$c/src/lib.rs; done \
+ && for c in agent search-api seed; do mkdir -p crates/$c/src && echo "fn main() {}" > crates/$c/src/main.rs; done \
+ && cargo build --release --workspace --bins --locked \
+ && rm -rf crates/*/src
+# Camada 2: código real. Recompila só os crates da própria workspace. O `touch` é necessário:
+# o COPY preserva o mtime antigo dos fontes, e o cargo, sem ele, acharia os artefatos vazios
+# da camada 1 atualizados.
 COPY crates ./crates
-RUN cargo build --release --workspace --bins --locked
+RUN find crates -name '*.rs' -exec touch {} + && cargo build --release --workspace --bins --locked
 
 # Testes de integração (cargo test -- --ignored). Parte do estágio de build, para não
 # duplicar a compilação do workspace. Roda na rede Compose, com PostgreSQL e OpenFGA no ar.
 FROM build AS test
-CMD ["cargo", "test", "--locked", "-p", "seed", "-p", "search-api", "--", "--ignored", "--test-threads=1"]
+CMD ["cargo", "test", "--locked", "-p", "seed", "-p", "search-api", "-p", "agent", "--", "--ignored", "--test-threads=1", "--skip", "real_"]
 
 # Runtime mínimo. Os binários dependem da libc e, para o agente, dos certificados do sistema
 # (ca-certificates), usados pelo cliente HTTPS do OpenRouter.

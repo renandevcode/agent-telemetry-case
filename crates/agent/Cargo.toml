@@ -19,6 +19,8 @@ tracing.workspace = true
 tracing-opentelemetry.workspace = true
 uuid = { version = "1.29.3", features = ["serde", "v4"] }
 
-# Testes do loop chamam um OpenRouter e uma search-api falsos, locais.
+# Testes do loop chamam um OpenRouter e uma search-api falsos, locais. O teste de isolamento
+# real lê a referência de permissão direto do PostgreSQL.
 [dev-dependencies]
 tower.workspace = true
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "uuid"] }

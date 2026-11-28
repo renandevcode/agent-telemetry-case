@@ -3,7 +3,7 @@
 #
 # Rede: `internal` não tem saída para fora do host. Busca, banco, OpenFGA e o
 # receptor de telemetria ficam ali. `egress` existe só para o agente falar com o
-# OpenRouter (usado a partir da E4). Só a API do agente e o Grafana são publicados,
+# OpenRouter, e o serviço `tests` para o teste real de isolamento. Só a API do agente e o Grafana são publicados,
 # e só em 127.0.0.1.
 
 name: case-atlas
@@ -118,12 +118,18 @@ services:
       OPENFGA_STORE_ID: ${OPENFGA_STORE_ID:?defina OPENFGA_STORE_ID no .env}
       OPENFGA_MODEL_ID: ${OPENFGA_MODEL_ID:?defina OPENFGA_MODEL_ID no .env}
       CURSOR_HMAC_KEY: ${CURSOR_HMAC_KEY:?defina CURSOR_HMAC_KEY no .env}
+      # Só os testes reais do agente usam estas duas: o teste de isolamento chama o modelo
+      # e a busca. Os testes normais não as lêem.
+      SEARCH_API_URL: http://search-api:8081
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:?defina OPENROUTER_API_KEY no .env}
     depends_on:
       postgres:
         condition: service_healthy
       openfga:
         condition: service_started
-    networks: [internal]
+      search-api:
+        condition: service_started
+    networks: [internal, egress]
 
   # Busca autorizada. Sem porta publicada: quem chama é o agente, na rede interna.
   search-api:
