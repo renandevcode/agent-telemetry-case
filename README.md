@@ -2,7 +2,7 @@
 
 Sistema pequeno em Rust com três componentes reais: um agente que usa tool calling com um modelo de IA, uma API de busca com PostgreSQL e autorização por OpenFGA, e a telemetria (traces, métricas e logs) dessas operações.
 
-**Estado atual: E1 aceita; E2 em andamento.** Existem os dois serviços com saúde e prontidão, o Compose com PostgreSQL, OpenFGA (no PostgreSQL, em banco separado) e LGTM, a exportação dos três sinais verificada no backend, e a carga determinística do CRM e das relações de autorização, com verificação de consistência. Ainda não há busca, agente com tool calling nem experimentos. Plano completo em `Plano_Desenvolvimento_Case_Atlas.md`; decisões, pendências, provas e registro de tempo e uso de IA em `WORKLOG.md`.
+**Estado atual: E1 e E2 aceitas; E3 não iniciada.** Existem os dois serviços com saúde e prontidão, o Compose com PostgreSQL, OpenFGA (no PostgreSQL, em banco separado) e LGTM, a exportação dos três sinais verificada no backend, e a carga determinística do CRM e das relações de autorização, com verificação de consistência. Ainda não há busca, agente com tool calling nem experimentos. Plano completo em `Plano_Desenvolvimento_Case_Atlas.md`; decisões, pendências, provas e registro de tempo e uso de IA em `WORKLOG.md`.
 
 **Uso de IA:** o código, os testes e os documentos foram produzidos com Claude Code, com revisão e decisões do autor. Os commits não trazem atribuição de IA, por política do projeto. O detalhamento está em `WORKLOG.md`, seção "Tempo e uso de IA".
 
@@ -62,6 +62,28 @@ docker run --rm --network case-atlas_internal busybox:1.37 wget -qO- http://case
 
 Build e subida medidos na E1: build da imagem em cerca de 2 min; agente e busca prontos em cerca de 4 s, com a imagem já construída. Não é medição de instalação limpa.
 
+## Testes de integração (autorização)
+
+Quatro testes verificam a autorização contra o OpenFGA e o PostgreSQL reais, com a carga do seed já feita:
+
+- privado do próprio time é permitido;
+- privado de outro time é negado, nos dois sentidos;
+- registro público é permitido a usuários de qualquer time;
+- usuário inexistente é rejeitado pelo CRM e negado pelo OpenFGA.
+
+Eles estão marcados com `#[ignore]`: o `cargo test` normal não os roda. Rodam dentro da rede Compose, porque PostgreSQL e OpenFGA não publicam portas no host.
+
+```sh
+# 1. Subir os serviços e carregar os dados (uma vez).
+docker compose up -d postgres openfga
+docker compose --profile seed run --rm seed load
+
+# 2. Rodar os testes. Compila o estágio `test` do Dockerfile na primeira vez (alguns minutos).
+docker compose --profile test run --rm tests
+```
+
+Saída esperada: `test result: ok. 4 passed; 0 failed`. Se a store não existir, o teste para com a mensagem `rode seed load antes`.
+
 ## Carga e verificação (seed)
 
 O serviço `seed` tem um perfil próprio: não sobe com o `up` normal.
@@ -107,9 +129,9 @@ Substitua `<valor do .env>` pelo valor de `OPENFGA_DB_PASSWORD` sem colar o valo
 
 ## Limitações conhecidas
 
-- **Disco quase cheio:** o host está com 97–98% de uso. O LGTM chegou a limitar escritas (`throttling writes`) durante a E1. Esse bloqueio sumiu depois de recriar o LGTM, mas a causa não foi isolada além do aviso de disco. Com mais uso de disco, o risco volta.
+- **Disco quase cheio:** o host está com 99% de uso (2,9 GB livres após o build do estágio de teste). O LGTM chegou a limitar escritas (`throttling writes`) durante a E1. Esse bloqueio sumiu depois de recriar o LGTM, mas a causa não foi isolada além do aviso de disco. Com mais uso de disco, o risco volta.
 - **Tempo de inicialização medido só em ambiente aquecido** (imagem já construída). Não há medição de instalação limpa; não há número para o limite de 15 minutos da entrega.
-- **Verificação de acesso fora do `cargo test`:** os testes automáticos cobrem o gerador. A consistência entre CRM e OpenFGA é checada pelo comando `seed verify`, que roda contra os serviços reais. Não há teste de integração no `cargo test` ainda.
+- **Testes de integração exigem os serviços no ar:** `cargo test` normal cobre só o gerador. Os quatro testes de autorização rodam com `docker compose --profile test run --rm tests`. A consistência completa entre CRM e OpenFGA (50 usuários) continua no comando `seed verify`.
 - **Limite do OpenFGA:** a verificação usa a listagem em streaming, porque a listagem comum devolve no máximo 1.000 objetos por padrão, e cada usuário tem 1.400. A busca da E3 usará `check` por candidato, não listagem.
 - **Cursor por posição (E3):** a posição revela, indiretamente, quantos candidatos foram negados. O cursor é vinculado ao usuário por HMAC e não expira. Base64url é codificação, não sigilo; o agente deve manter o cursor fora do prompt do modelo.
 - **Prontidão sem dependências:** `/ready` dos serviços só confirma que o processo subiu. A checagem de PostgreSQL e OpenFGA dentro da busca entra na E3.

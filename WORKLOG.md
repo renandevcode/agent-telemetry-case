@@ -31,7 +31,7 @@ Atualizado em 27/11/2026. Plano de referência: `Plano_Desenvolvimento_Case_Atla
   - [x] Compose com PostgreSQL 16.16, OpenFGA v1.23.0 (memória) e LGTM 0.41.2 sobe; rede interna `internal: true`
   - [x] Build da imagem compartilhada (`docker compose build`) concluído
   - [x] Tempo de inicialização medido: agente e busca prontos em cerca de 4 s com imagem já construída (ambiente aquecido, não instalação limpa)
-- [~] E2: carga e verificação concluídas e provadas; pendente a decisão de commit e um teste de integração no `cargo test`
+- [x] E2: aceita em 28/11/2026, com as provas listadas em "Verificações da E2 (aceite)"
   - [x] Migração do CRM (`crates/seed/migrations/0001_crm.sql`): teams, users, crm_records, com CHECKs e chaves com RESTRICT
   - [x] Gerador determinístico (função pura, semente fixa): 5 times, 50 usuários, 5.000 registros, 500 públicos, 5.550 tuplas
   - [x] OpenFGA no PostgreSQL, em banco separado (`openfga`, papel próprio); migração em serviço one-shot
@@ -39,10 +39,10 @@ Atualizado em 27/11/2026. Plano de referência: `Plano_Desenvolvimento_Case_Atla
   - [x] Carga repetível: IDs determinísticos, `ON CONFLICT DO NOTHING` e `on_duplicate: ignore`
   - [x] Espera por prontidão do PostgreSQL e do OpenFGA antes da carga
   - [x] `seed verify`: CRM contra a regra do plano, e para cada usuário o CRM contra o OpenFGA (1.400 cada), e usuário inexistente rejeitado
+  - [x] Testes de integração (`cargo test -- --ignored`, via `docker compose --profile test run --rm tests`): privado próprio permitido, privado de outro time negado nos dois sentidos, público permitido, usuário inexistente rejeitado
   - [x] Provas de divergência: remover uma tupla pública faz `verify` falhar (40 usuários de outros times); recarregar restaura (0)
-  - [ ] Testes de integração no `cargo test` (hoje a checagem de acesso é um comando, `seed verify`)
-  - [ ] Commits da E2: aguardando autorização de Renan
-- [ ] E3 a E10: não iniciadas
+  - [x] Commits da E2 feitos e enviados à `main` (ver histórico)
+- [ ] E3 a E10: não iniciadas (E3 aguarda decisões de Renan)
 
 ## Ambiente (medido em 27/11/2026)
 
@@ -159,4 +159,16 @@ Executadas em 27/11/2026, com o disco do host em 98% (6,5 GB livres após o buil
 - Testes: `cargo test --workspace`: 6 testes do `seed` e 5 dos serviços passam. `cargo clippy --workspace --all-targets -- -D warnings`: sem avisos. `cargo fmt --all -- --check`: limpo.
 - Limitações desta etapa: a verificação de acesso é um comando (`seed verify`), não um teste do `cargo test`; a imagem foi reconstruída depois da formatação e `verify` passou com ela (código 0). Cada build novo consome espaço (o último, cerca de 1,7 GB), e o disco ficou em 98% com 4,8 GB livres. Recomendo limpar o cache de build antes de qualquer nova rodada; isso depende de autorização de Renan.
 - Não feito: busca, check por candidato, cursor (E3).
+
+## Verificações da E2 (aceite)
+
+Executadas em 28/11/2026, com o disco do host em 99%. Nenhuma chamada paga. Nenhum segredo exibido.
+
+- Testes de integração: `docker compose --profile test run --rm tests` (rede `internal`, PostgreSQL e OpenFGA no ar, carga feita antes).
+  - Saída: `test integracao::privado_de_outro_time_e_negado_nos_dois_sentidos ... ok`, `privado_do_proprio_time_e_permitido ... ok`, `registro_publico_e_permitido_para_qualquer_time ... ok`, `usuario_inexistente_e_rejeitado ... ok`.
+  - Resultado: `test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 6 filtered out; finished in 0.27s`. Código 0.
+  - Os testes usam `Check` do OpenFGA, não listagem. O índice de cada caso é confirmado antes da asserção (visibilidade e time), para que um índice errado não passe por acaso.
+- Testes unitários: `cargo test --workspace`: 5 dos serviços e 6 do `seed` passam; 4 de integração ficam ignorados sem a flag. `cargo clippy --workspace --all-targets -- -D warnings`: sem avisos.
+- Limitação: os testes de integração não têm uma prova de "teste que falha" própria; a prova de que a verificação detecta divergência é a de `seed verify` (seção de E2 acima), feita com a remoção de uma tupla pública.
+- Espaço: o estágio de teste criou a imagem `case-atlas-tests:latest`. O disco ficou em 99% com 2,9 GB livres. Nada foi apagado; a limpeza depende de autorização de Renan.
 
