@@ -2,7 +2,7 @@
 
 Sistema pequeno em Rust com três componentes reais: um agente que usa tool calling com um modelo de IA, uma API de busca com PostgreSQL e autorização por OpenFGA, e a telemetria (traces, métricas e logs) dessas operações.
 
-**Estado atual: E1 e E2 aceitas; E3 implementada, aguardando aceite.** Existem os dois serviços com saúde e prontidão, o Compose com PostgreSQL, OpenFGA (no PostgreSQL, em banco separado) e LGTM, a exportação dos três sinais verificada no backend, e a carga determinística do CRM e das relações de autorização, com verificação de consistência. Ainda não há busca, agente com tool calling nem experimentos. Plano completo em `Plano_Desenvolvimento_Case_Atlas.md`; decisões, pendências, provas e registro de tempo e uso de IA em `WORKLOG.md`.
+**Estado atual: E1, E2 e E3 aceitas; E4 implementada, aguardando aceite.** Existem o serviço de busca autorizada (`search-api`), o agente com `POST /tasks` e loop de tool calling, o Compose com PostgreSQL, OpenFGA (no PostgreSQL, em banco separado) e LGTM, a exportação dos três sinais verificada no backend, e a carga determinística do CRM e das relações de autorização, com verificação de consistência. Ainda não há experimento (E6). Plano completo em `Plano_Desenvolvimento_Case_Atlas.md`; decisões, pendências, provas e registro de tempo e uso de IA em `WORKLOG.md`.
 
 **Uso de IA:** o código, os testes e os documentos foram produzidos com Claude Code, com revisão e decisões do autor. Os commits não trazem atribuição de IA, por política do projeto. O detalhamento está em `WORKLOG.md`, seção "Tempo e uso de IA".
 
@@ -18,7 +18,7 @@ Copie `.env.example` para `.env` e preencha localmente. O `.env` nunca é versio
 
 | Variável | Uso |
 |---|---|
-| `OPENROUTER_API_KEY` | Chave do OpenRouter. Lida do ambiente pela aplicação, sem ser impressa em logs ou erros. Configure um limite de crédito na própria chave. Ainda não é usada pela E1 nem pela E2. |
+| `OPENROUTER_API_KEY` | Chave do OpenRouter. Lida do ambiente pela aplicação, sem ser impressa em logs ou erros. Configure um limite de crédito na própria chave. Usada pelo agente (E4). É obrigatória na subida do serviço `agent` e do teste real. |
 | `POSTGRES_PASSWORD` | Senha do usuário `atlas` no PostgreSQL (banco `crm`). Sem ela, o Compose recusa a subida. |
 | `OPENFGA_DB_PASSWORD` | Senha do papel `openfga` no PostgreSQL (banco `openfga`). Sem ela, o Compose recusa a subida. |
 | `OPENFGA_STORE_ID` e `OPENFGA_MODEL_ID` | Store e modelo do OpenFGA, impressos por `seed load`. Não são segredos. A busca não sobe sem eles. |
@@ -43,7 +43,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
 ```
 
-Os testes do crate `seed` cobrem o gerador: contagens do plano, 1.400 registros por usuário, 5.550 tuplas e determinismo. Não dependem de serviços.
+Os testes do crate `seed` cobrem o gerador: contagens do plano, 1.400 registros por usuário, 5.550 tuplas, determinismo e frequências variadas. Os testes do agente (`cargo test -p agent`) usam um OpenRouter e uma busca falsos, locais: exercitam limites, erros e o contrato do pedido, sem gastar crédito e sem ser o experimento. O teste de isolamento com o modelo real é `#[ignore]` e está na seção seguinte.
 
 ## Subir o ambiente
 
@@ -66,7 +66,7 @@ Build e subida medidos na E1: build da imagem em cerca de 2 min; agente e busca 
 
 ## Testes de integração
 
-Dez testes rodam contra o OpenFGA e o PostgreSQL reais, com a carga do seed já feita. Quatro cobrem a autorização (`seed`), seis cobrem a busca (`search-api`):
+Quinze testes rodam contra o OpenFGA e o PostgreSQL reais, com a carga do seed já feita. Quatro cobrem a autorização (`seed`) e onze cobrem a busca (`search-api`), incluindo HTTP (403 para identidade ausente e inexistente, 400 para data impossível e controle no texto):
 
 - privado do próprio time é permitido;
 - privado de outro time é negado, nos dois sentidos;
@@ -144,7 +144,7 @@ docker run --rm --network case-atlas_internal busybox:1.37 wget -qO- \
 ## Rede
 
 - `internal`: rede sem saída para fora do host. Busca, banco, OpenFGA, seed e LGTM ficam aqui.
-- `egress`: rede com saída, usada pelo agente. Ainda sem uso até a E4, quando o agente chamar o OpenRouter.
+- `egress`: rede com saída. Usada pelo agente, para chamar o OpenRouter, e pelo serviço `tests`, só para o teste real de isolamento. A `search-api` não tem saída.
 
 ## Agente (E4)
 
@@ -198,6 +198,12 @@ curl -s -X POST http://127.0.0.1:8090/tasks -H 'content-type: application/json' 
 **Testes:** `cargo test -p agent` roda os testes de desenvolvimento do loop. Eles usam um OpenRouter e uma busca falsos, locais, que conferem o contrato do pedido e o `tool_call_id`. Não gastam crédito e não são o experimento. A execução real está no WORKLOG, com evidência sanitizada.
 
 **Limitações da E4:** propagação de `traceparent` para a busca fica para a E5. Latência e volume não foram medidos (E6). O custo é o que o provedor informa na resposta; a API de generation confirma o mesmo valor, mas o `/key` pode demorar a refletir o gasto.
+
+**Teste de isolamento com o modelo real (E4):** gasta crédito, por isso não roda com a suíte. Compara o resultado de duas tarefas de times diferentes e uma tentativa de burla com a regra do CRM, e só imprime contagens e `fora_da_permissao=0`. Requer `OPENROUTER_API_KEY` no `.env` e autorização explícita:
+
+```sh
+docker compose --profile test run --rm tests cargo test --locked -p agent real_ -- --ignored --nocapture
+```
 
 ## Modelo e endpoint
 

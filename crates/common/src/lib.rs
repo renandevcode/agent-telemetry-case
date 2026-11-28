@@ -26,8 +26,8 @@ fn ok() -> Json<Status> {
 /// Rotas comuns a todos os serviços. Liveness diz que o processo responde;
 /// readiness diz que o serviço está pronto para receber tráfego.
 ///
-/// Nesta etapa, a prontidão só verifica que o processo subiu. Dependências
-/// (PostgreSQL, OpenFGA) entram na prontidão quando forem usadas (E2).
+/// A prontidão verifica que o processo subiu. Cada serviço espera as dependências dele
+/// (PostgreSQL, OpenFGA) antes de atender, na sua própria inicialização.
 pub fn router() -> Router {
     Router::new()
         .route("/health", get(liveness))
