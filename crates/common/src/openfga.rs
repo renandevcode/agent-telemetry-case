@@ -8,11 +8,18 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use uuid::Uuid;
 
-use crate::dataset::Tuple;
+// Tupla do OpenFGA: quem (`user`) tem qual `relation` sobre qual `object`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Tuple {
+    pub user: String,
+    pub relation: &'static str,
+    pub object: String,
+}
 
 // Escritas do OpenFGA aceitam no máximo 100 tuplas por requisição.
 const WRITE_BATCH: usize = 100;
 
+#[derive(Clone)]
 pub struct Client {
     http: reqwest::Client,
     base: String,
@@ -182,6 +189,13 @@ impl Client {
             "tuple_key": { "user": user, "relation": relation, "object": object },
             "authorization_model_id": model_id,
         });
+        // Span cliente por check: duração e decisão, para a telemetria da busca (plano, seção 6).
+        let span = tracing::info_span!(
+            "openfga.check",
+            "openfga.operation" = "check",
+            "openfga.allowed" = tracing::field::Empty
+        );
+        let _enter = span.enter();
         let value: Value = self
             .http
             .post(format!("{}/stores/{store_id}/check", self.base))
@@ -191,9 +205,11 @@ impl Client {
             .error_for_status()?
             .json()
             .await?;
-        value["allowed"]
+        let allowed = value["allowed"]
             .as_bool()
-            .ok_or_else(|| "resposta de check sem campo allowed".into())
+            .ok_or("resposta de check sem campo allowed")?;
+        span.record("openfga.allowed", allowed);
+        Ok(allowed)
     }
 
     // Objetos `record` que o usuário pode ver, pela listagem em streaming. Diferente da

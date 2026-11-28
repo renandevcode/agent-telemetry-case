@@ -7,10 +7,10 @@ publish.workspace = true
 # Carga determinística do CRM no PostgreSQL e das relações no OpenFGA.
 # Versões fixadas no Cargo.lock. sqlx sem TLS: a conexão é interna à rede Compose.
 [dependencies]
+common = { path = "../common" }
 telemetry = { path = "../telemetry" }
 tokio.workspace = true
 tracing.workspace = true
 serde_json.workspace = true
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "migrate", "macros", "uuid"] }
 uuid = { version = "1.29.3", features = ["v5"] }
-reqwest = { version = "0.13.5", default-features = false, features = ["json"] }

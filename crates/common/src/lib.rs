@@ -2,6 +2,7 @@
 
 pub mod config;
 pub mod error;
+pub mod openfga;
 
 use std::net::SocketAddr;
 use std::sync::OnceLock;

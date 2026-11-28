@@ -15,7 +15,7 @@ use uuid::Uuid;
 use crate::STORE_NAME;
 use crate::dataset::{self, Dataset};
 use crate::db;
-use crate::openfga::Client;
+use common::openfga::Client;
 
 struct Ambiente {
     ds: Dataset,

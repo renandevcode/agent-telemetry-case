@@ -9,7 +9,6 @@
 
 mod dataset;
 mod db;
-mod openfga;
 
 #[cfg(test)]
 mod integracao;
@@ -22,7 +21,7 @@ use serde_json::Value;
 use tracing::{info, info_span};
 use uuid::Uuid;
 
-use crate::openfga::Client;
+use common::openfga::Client;
 
 // Nome da store no OpenFGA. A busca encontra a store pelo ID impresso na carga.
 const STORE_NAME: &str = "case-atlas";

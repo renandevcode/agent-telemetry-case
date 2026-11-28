@@ -162,13 +162,7 @@ pub fn expected_access(dataset: &Dataset, user: &User) -> BTreeSet<Uuid> {
         .collect()
 }
 
-// Uma tupla do OpenFGA: quem (`user`) tem qual `relation` sobre qual `object`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Tuple {
-    pub user: String,
-    pub relation: &'static str,
-    pub object: String,
-}
+pub use common::openfga::Tuple;
 
 // Tuplas das relações do modelo (authz/model.json):
 // - pertencimento: user:<u> member team:<t>
