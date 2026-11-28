@@ -205,7 +205,7 @@ Consulta a `GET /api/v1/key`, sem chamadas pagas, sem imprimir a chave:
 - Saldo restante: US$ 0,4999952
 - `is_free_tier`: true
 
-**Alerta:** o limite é menor que US$ 3. O saldo cobre o que foi usado até aqui, mas não cobre um piloto com 5 candidatos. A estimativa do piloto precisa ser feita antes de qualquer chamada, e o limite precisa ser decidido por Renan.
+**Decisão de Renan (28/11/2026):** o limite continua em US$ 0,50 e Renan vai subi-lo para US$ 3 antes da linha de base. O piloto usa só o Mistral Small 4 (`mistralai/mistral-small-2603`). Antes do piloto, é preciso estimar o custo com esse modelo e registrar o orçamento.
 
 ## Publicação (28/11/2026)
 
@@ -223,22 +223,71 @@ Consulta a `GET /api/v1/key`, sem chamadas pagas, sem imprimir a chave:
 Executadas em 28/11/2026. Nenhuma chamada paga.
 
 - `cargo clippy --workspace --all-targets -- -D warnings`: sem avisos.
-- `cargo test --workspace` (sem integração): `search-api` 12 testes (cursor, filtros, escape do LIKE, fingerprint); `seed` 6 testes.
+- `cargo test --workspace` (sem integração): `search-api` 14 testes (cursor, filtros, escape do LIKE, fingerprint, campo desconhecido, `user_id` no corpo); `seed` 6 testes.
 - Serviço real: `search-api` com `/ready` → `{"status":"ok"}`. Usuário inexistente → 403. Corpo com `user_id` → 422.
 - Chamada real para um usuário do seed (`usuario.t01.u01`), `status=open`, `limite=3`: 3 registros, sem interrupção, com cursor, e com campos esperados.
 - Testes de integração: `docker compose --profile test run --rm --build tests`:
   - `seed`: `test result: ok. 4 passed; 0 failed; 6 filtered out`.
-  - `search-api`: `test result: ok. 6 passed; 0 failed; 12 filtered out; finished in 38.44s`.
+  - `search-api`: `test result: ok. 8 passed; 0 failed; 14 filtered out; finished in 29.66s`.
   - Código de saída 0.
 - Falhas encontradas e corrigidas durante a verificação:
   - Imagem de teste antiga: o `docker compose run` não reconstrói a imagem sozinho; passou a ser usado `--build`.
   - Helper de teste com índice errado (0 em vez de 1 para o rótulo do e-mail): três testes falharam com `RowNotFound`; corrigido, e os três passaram.
 
+## Mapa de testes da E3 (critérios do plano, 28/11/2026)
+
+Aceite da E3 (plano, seção E3):
+
+| Critério | Teste |
+|---|---|
+| Resultados somente autorizados | `integracao::resultados_somente_autorizados`: conjunto igual à referência do SQL do CRM (1.400 registros), em ordem |
+| Paginação atravessa negados sem perder registros | `integracao::paginacao_sem_perda_nem_duplicacao_atravessa_negados`: status `open`, limite 7, com negados confirmados pela contagem |
+| Nenhum SQL livre | `busca::campo_desconhecido_nos_filtros_e_recusado` (unitário). O SQL fixo e parametrizado é verificado por leitura de `db.rs`, não por teste |
+| Falha do OpenFGA impede devolução | `integracao::falha_do_openfga_nao_libera_registros` |
+| Usuário não substituível por argumento da ferramenta | `http::tests::user_id_no_corpo_e_recusado` (unitário). Identidade só pelo cabeçalho: verificada à mão (422 com `user_id` no corpo, 403 sem usuário válido) |
+
+Testes de cursor (plano, seção E3):
+
+| Caso | Teste |
+|---|---|
+| Assinatura inválida ou adulterada | `cursor::posicao_adulterada_e_rejeitada`, `cursor::chave_diferente_e_rejeitada` |
+| Formato inválido | `cursor::formatos_invalidos_sao_rejeitados` |
+| Outro usuário | `cursor::outro_usuario_e_rejeitado`; `integracao::cursor_de_outros_filtros_e_de_outro_usuario_sao_rejeitados` |
+| Outros filtros | `cursor::outros_filtros_sao_rejeitados`; a mesma integração acima |
+| Retentativa com o mesmo cursor devolve a mesma página | `integracao::retentativa_com_mesmo_cursor_devolve_a_mesma_pagina` |
+
+Interrupção por orçamento (retorno: indicação explícita, sem afirmar fim):
+
+| Caso | Teste |
+|---|---|
+| Orçamento de 10 interrompe e o cursor completa o conjunto | `integracao::orcamento_interrompe_e_o_cursor_continua` |
+| Em todas as páginas, interrupção nunca vem sem cursor | `integracao::orcamento_nunca_declara_fim_com_interrupcao` |
+
+Lacunas conhecidas: ausência de `x-user-id` (403) não tem teste automático de HTTP; orçamento que acaba exatamente no último candidato não tem teste dedicado; latência não foi medida (E6).
+
 ## Limitações da E3
 
 - A busca faz um check por candidato. Com o orçamento de 500, uma chamada pode examinar até 500 candidatos (500 checks). Não há medição de latência ainda; essa medição é da E6.
 - Os cursores são invalidados pela troca de `CURSOR_HMAC_KEY`, por desenho.
-- A posição revela quantos candidatos foram negados (plano, seção 4). Base64url não é sigilo: o agente deve manter o cursor fora do prompt.
+- A posição revela, indiretamente, quantos candidatos foram negados (plano, seção 4). Base64url não é sigilo.
 - Cabeçalho `x-user-id` ausente ou inválido retorna 403. Isso não tem teste automático de HTTP; foi verificado à mão no serviço real.
 - A E3 não é aceita até Renan confirmar.
+
+## Autorização para a E4 (28/11/2026)
+
+- Renan autorizou chamadas pagas ao OpenRouter **somente** para desenvolver e verificar a E4, até US$ 0,30 de gasto acumulado.
+- Consultar `GET /api/v1/key` antes de cada sessão de chamadas e parar ao se aproximar de US$ 0,30.
+- Não há autorização para piloto nem para carga.
+- Modelo: `mistralai/mistral-small-2603`, com provedor fixado `mistral/zdr`, `allow_fallbacks` false e `require_parameters` true.
+- Endpoint: chat completions da API do OpenRouter. A URL exata será registrada aqui quando a E4 for implementada, porque ainda não há código que a use.
+- Limite da chave: US$ 0,50 hoje; Renan sobe para US$ 3 antes da linha de base.
+- Identidade na E4: o agente preenche `x-user-id` a partir da tarefa, nunca a partir de argumento do modelo.
+
+## Pendências com Renan
+
+- Subir o limite da chave para US$ 3 antes da linha de base.
+- Autorizar piloto e orçamento, depois da estimativa com o Mistral Small 4.
+- Horas reais e data de apresentação.
+- Aceite da E3.
+- Push de `b2d9f77` e dos commits da E3: Renan executa; o assistente não tenta de novo.
 

@@ -122,7 +122,9 @@ Substitua `<valor do .env>` pelo valor de `OPENFGA_DB_PASSWORD` sem colar o valo
 
 ## Busca autorizada (E3)
 
-O serviço `search-api` expõe `POST /records/search` na rede interna. Não há porta publicada no host.
+O serviço `search-api` expõe `POST /records/search` só na rede interna do Compose (`internal: true`), sem porta publicada no host. Nada fora dessa rede alcança a API.
+
+**Simulação de identidade, não autenticação de produção:** o cabeçalho `x-user-id` é aceito como declaração do chamador, porque o case não tem autenticação. Quem alcança a rede interna pode enviar qualquer UUID. Em produção, a identidade viria de autenticação verificada, não de um cabeçalho.
 
 - **Identidade:** o cabeçalho `x-user-id` (UUID do usuário), definido pelo agente. Nunca vem do corpo: um corpo com `user_id` é recusado com 422.
 - **Corpo:** `filtros` (opcional: `texto`, `status` em `open`/`won`/`lost`, `valor_min`/`valor_max` como decimal com até duas casas, `fechamento_de`/`fechamento_ate` como `AAAA-MM-DD`), `limite` (1 a 100, padrão 20) e `cursor`.
@@ -158,9 +160,8 @@ docker run --rm --network case-atlas_internal busybox:1.37 wget -qO- \
 - **Tempo de inicialização medido só em ambiente aquecido** (imagem já construída). Não há medição de instalação limpa; não há número para o limite de 15 minutos da entrega.
 - **Testes de integração exigem os serviços no ar:** `cargo test` normal cobre só o gerador. Os quatro testes de autorização rodam com `docker compose --profile test run --rm tests`. A consistência completa entre CRM e OpenFGA (50 usuários) continua no comando `seed verify`.
 - **Limite do OpenFGA:** a verificação usa a listagem em streaming, porque a listagem comum devolve no máximo 1.000 objetos por padrão, e cada usuário tem 1.400. A busca da E3 usará `check` por candidato, não listagem.
-- **Cursor por posição (E3):** a posição revela, indiretamente, quantos candidatos foram negados. O cursor é vinculado ao usuário por HMAC e não expira. Base64url é codificação, não sigilo; o agente deve manter o cursor fora do prompt do modelo.
+- **Cursor por posição (E3):** a posição revela, indiretamente, quantos candidatos foram negados. O cursor é vinculado ao usuário por HMAC e não expira. Base64url é codificação, não sigilo.
 - **Prontidão:** a busca espera PostgreSQL e OpenFGA antes de aceitar tráfego, mas `/ready` só confirma que o processo está de pé.
-- **Posição do cursor revela negados:** a posição do cursor indica quantos candidatos foram examinados, inclusive negados (plano, seção 4). Base64url é codificação, não sigilo: o agente deve manter o cursor fora do prompt do modelo.
 - **Logs fora de span:** os logs são emitidos dentro de spans (`ops.startup`, `ops.listen`, `ops.probe`, `ops.seed`), então carregam `trace_id`. Não foi auditado se bibliotecas de terceiros emitem logs fora de span.
 - **Chave do OpenRouter** verificada em 27/11/2026 é de conta gratuita (`is_free_tier`), com limite de US$ 0,50 configurado na chave.
 - **Segredos no Compose:** as URLs de conexão do `seed` e do OpenFGA são montadas com a senha a partir do `.env`. Ficam visíveis em `docker inspect` na máquina local. Não são publicadas em lugar nenhum.

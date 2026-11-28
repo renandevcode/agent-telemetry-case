@@ -295,6 +295,13 @@ mod tests {
         assert_eq!(padrao_like("abc"), "%abc%");
     }
 
+    // Nenhum SQL livre: um campo fora do contrato é recusado antes de qualquer consulta.
+    #[test]
+    fn campo_desconhecido_nos_filtros_e_recusado() {
+        let r: Result<Filtros, _> = serde_json::from_str(r#"{"sql":"1=1"}"#);
+        assert!(r.is_err());
+    }
+
     #[test]
     fn canonico_distingue_combinacoes_com_separador_no_valor() {
         let a = Filtros {

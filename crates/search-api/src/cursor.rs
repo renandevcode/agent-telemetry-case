@@ -6,8 +6,7 @@
 // o ID do último candidato: ele poderia ser de um registro negado ao usuário.
 //
 // Limitação aceita (plano, seção 4): a posição revela, indiretamente, quantos candidatos
-// foram negados. Base64url é codificação, não sigilo; por isso o agente deve manter o
-// cursor fora do prompt do modelo.
+// foram negados. Base64url é codificação, não sigilo.
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -157,7 +156,7 @@ mod tests {
     }
 
     #[test]
-    fn fingerprint_e_determinstico_e_distingue_entradas() {
+    fn fingerprint_e_deterministico_e_distingue_entradas() {
         assert_eq!(fingerprint("x"), fingerprint("x"));
         assert_ne!(fingerprint("x"), fingerprint("y"));
     }

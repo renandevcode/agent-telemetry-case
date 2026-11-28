@@ -178,6 +178,63 @@ async fn orcamento_interrompe_e_o_cursor_continua() {
     );
 }
 
+// Interrupção por orçamento: em todas as páginas, uma resposta interrompida tem cursor. Nunca
+// encerra a busca com cara de "sem mais resultados".
+#[tokio::test]
+#[ignore = "integração: requer PostgreSQL e OpenFGA com a carga do seed"]
+async fn orcamento_nunca_declara_fim_com_interrupcao() {
+    let (estado, pool) = ambiente().await;
+    let u = usuario(&pool, 2, 5).await;
+    let filtros = filtro_status("won");
+    let mut cursor: Option<String> = None;
+    let mut interrupcoes = 0;
+    loop {
+        let resp = busca::buscar(&estado, u, &filtros, 50, cursor.as_deref(), 10)
+            .await
+            .expect("busca");
+        if resp.interrompido_por_orcamento {
+            interrupcoes += 1;
+            assert!(
+                resp.proximo_cursor.is_some(),
+                "interrupção não pode vir sem cursor"
+            );
+        }
+        match resp.proximo_cursor {
+            Some(c) => cursor = Some(c),
+            None => break,
+        }
+    }
+    assert!(
+        interrupcoes > 0,
+        "o cenário precisa exercitar a interrupção"
+    );
+}
+
+// Retentativa: o mesmo cursor devolve a mesma página (sem uso único nem estado no servidor).
+#[tokio::test]
+#[ignore = "integração: requer PostgreSQL e OpenFGA com a carga do seed"]
+async fn retentativa_com_mesmo_cursor_devolve_a_mesma_pagina() {
+    let (estado, pool) = ambiente().await;
+    let u = usuario(&pool, 0, 1).await;
+    let filtros = filtro_status("open");
+    let primeira = busca::buscar(&estado, u, &filtros, 5, None, 100_000)
+        .await
+        .expect("busca");
+    let cursor = primeira.proximo_cursor.clone().expect("precisa de cursor");
+
+    let a = busca::buscar(&estado, u, &filtros, 5, Some(&cursor), 100_000)
+        .await
+        .expect("primeira tentativa");
+    let b = busca::buscar(&estado, u, &filtros, 5, Some(&cursor), 100_000)
+        .await
+        .expect("retentativa");
+    assert_eq!(a, b, "mesmo cursor deve devolver a mesma página");
+    assert_ne!(
+        a.registros, primeira.registros,
+        "o cursor deve avançar em relação à primeira página"
+    );
+}
+
 #[tokio::test]
 #[ignore = "integração: requer PostgreSQL e OpenFGA com a carga do seed"]
 async fn cursor_de_outros_filtros_e_de_outro_usuario_sao_rejeitados() {

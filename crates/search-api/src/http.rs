@@ -95,3 +95,15 @@ impl IntoResponse for ErroHttp {
             .into_response()
     }
 }
+
+// A identidade não pode vir do corpo: um `user_id` no pedido é recusado pelo deserializador.
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn user_id_no_corpo_e_recusado() {
+        let corpo = format!(r#"{{"user_id":"{}"}}"#, Uuid::nil());
+        assert!(serde_json::from_str::<Pedido>(&corpo).is_err());
+    }
+}
