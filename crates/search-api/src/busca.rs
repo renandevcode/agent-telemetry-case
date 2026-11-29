@@ -1,14 +1,17 @@
 // Lógica da busca autorizada. Para cada candidato, um check no OpenFGA decide se o
 // registro volta. Falha do OpenFGA aborta a busca inteira: nada é liberado por fallback.
 
+use std::time::Instant;
+
 use common::openfga::Client;
 use serde::Serialize;
 use sqlx::PgPool;
-use tracing::Instrument;
+use tracing::{Instrument, Span};
 use uuid::Uuid;
 
 use crate::cursor::{self, CursorInvalido};
 use crate::db::{self, FiltrosSql, Registro};
+use crate::metricas;
 
 pub const LIMITE_PADRAO: usize = 20;
 pub const LIMITE_MAXIMO: usize = 100;
@@ -24,8 +27,9 @@ pub enum ErroBusca {
     FiltroInvalido(&'static str),
     CursorInvalido,
     UsuarioInvalido,
-    Autorizacao(String),
-    Banco(sqlx::Error),
+    Autorizacao,
+    // Sem o erro do sqlx: a mensagem do banco pode trazer valores. Só a categoria existe.
+    Banco,
 }
 
 impl From<CursorInvalido> for ErroBusca {
@@ -164,6 +168,24 @@ pub struct Resposta {
     pub interrompido_por_orcamento: bool,
 }
 
+/// Rótulo curto do resultado, para span e métrica. Nunca contém texto do cliente.
+fn rotulo(erro: &ErroBusca) -> &'static str {
+    match erro {
+        ErroBusca::FiltroInvalido(_) => "filtro_invalido",
+        ErroBusca::CursorInvalido => "cursor_invalido",
+        ErroBusca::UsuarioInvalido => "usuario_invalido",
+        ErroBusca::Autorizacao => "falha_autorizacao",
+        ErroBusca::Banco => "falha_banco",
+    }
+}
+
+// Como o laço de candidatos terminou. Decide o que fazer depois do lote.
+enum Parada {
+    Continuar,
+    Limite,
+    Orcamento,
+}
+
 pub async fn buscar(
     estado: &Estado,
     usuario: Uuid,
@@ -172,15 +194,63 @@ pub async fn buscar(
     cursor: Option<&str>,
     orcamento: usize,
 ) -> Result<Resposta, ErroBusca> {
+    let inicio = Instant::now();
+    let span = tracing::info_span!(
+        "busca.registros",
+        "busca.examinados" = tracing::field::Empty,
+        "busca.retornados" = tracing::field::Empty,
+        "busca.negados" = tracing::field::Empty,
+        "busca.interrompida" = tracing::field::Empty,
+        "busca.checks" = tracing::field::Empty,
+        "busca.resultado" = tracing::field::Empty,
+        "otel.status_code" = tracing::field::Empty
+    );
+    // O corpo roda dentro do span só enquanto é consultado. Não usamos `span.enter()` aqui:
+    // um guard mantido através dos `.await` vazaria o span para outras tarefas.
+    let resultado = corpo(estado, usuario, filtros, limite, cursor, orcamento, &span)
+        .instrument(span.clone())
+        .await;
+    match &resultado {
+        Ok(_) => {
+            span.record("busca.resultado", "ok");
+            metricas::duracao_busca("ok", inicio.elapsed());
+        }
+        Err(erro) => {
+            let nome = rotulo(erro);
+            span.record("busca.resultado", nome);
+            // Falha de dependência é erro operacional. Pedido inválido ou usuário inexistente, não.
+            if matches!(erro, ErroBusca::Autorizacao | ErroBusca::Banco) {
+                span.record("otel.status_code", "ERROR");
+            }
+            metricas::duracao_busca(nome, inicio.elapsed());
+        }
+    }
+    resultado
+}
+
+async fn corpo(
+    estado: &Estado,
+    usuario: Uuid,
+    filtros: &Filtros,
+    limite: usize,
+    cursor: Option<&str>,
+    orcamento: usize,
+    span: &Span,
+) -> Result<Resposta, ErroBusca> {
     filtros.validar()?;
     if limite == 0 || limite > LIMITE_MAXIMO {
         return Err(ErroBusca::FiltroInvalido("limite fora de 1 a 100"));
     }
-    if !db::usuario_existe(&estado.pool, usuario)
-        .await
-        .map_err(ErroBusca::Banco)?
     {
-        return Err(ErroBusca::UsuarioInvalido);
+        let mut conexao = db::conexao(&estado.pool)
+            .await
+            .map_err(|_| ErroBusca::Banco)?;
+        if !db::usuario_existe(&mut conexao, usuario)
+            .await
+            .map_err(|_| ErroBusca::Banco)?
+        {
+            return Err(ErroBusca::UsuarioInvalido);
+        }
     }
 
     let usuario_txt = usuario.to_string();
@@ -200,80 +270,108 @@ pub async fn buscar(
         fechamento_ate: filtros.fechamento_ate.as_deref(),
     };
 
-    let span = tracing::info_span!(
-        "busca.registros",
-        examinados = tracing::field::Empty,
-        retornados = tracing::field::Empty
-    );
-    // O corpo roda dentro do span só enquanto é consultado. Não usamos `span.enter()` aqui:
-    // um guard mantido através dos `.await` vazaria o span para outras tarefas.
-    let resultado: Result<Resposta, ErroBusca> = async {
-        let mut registros = Vec::with_capacity(limite);
-        let mut examinados = 0usize;
-        let mut interrompido = false;
-        let mut fim = false;
+    let mut registros = Vec::with_capacity(limite);
+    let mut examinados = 0usize;
+    let mut interrompido = false;
+    let mut fim = false;
 
-        'paginas: loop {
-            if registros.len() == limite {
-                break;
-            }
-            if examinados >= orcamento {
-                interrompido = true;
-                break;
-            }
-            let lote = db::candidatos(&estado.pool, &sql, posicao as i64, TAMANHO_LOTE as i64)
+    'paginas: loop {
+        if registros.len() == limite {
+            break;
+        }
+        if examinados >= orcamento {
+            interrompido = true;
+            break;
+        }
+        // Uma conexão por lote: o span db.acquire mostra a espera por conexão.
+        let lote = {
+            let mut conexao = db::conexao(&estado.pool)
                 .await
-                .map_err(ErroBusca::Banco)?;
-            if lote.is_empty() {
-                fim = true;
-                break;
-            }
-            let tamanho_lote = lote.len();
+                .map_err(|_| ErroBusca::Banco)?;
+            db::candidatos(&mut conexao, &sql, posicao as i64, TAMANHO_LOTE as i64)
+                .await
+                .map_err(|_| ErroBusca::Banco)?
+        };
+        if lote.is_empty() {
+            fim = true;
+            break;
+        }
+        let tamanho_lote = lote.len();
+
+        // Fase de autorização deste lote: um check por candidato, em sequência.
+        let fase = tracing::info_span!(
+            "authorization.phase",
+            "busca.checks" = tracing::field::Empty
+        );
+        let mut parada = Parada::Continuar;
+        let mut checks_no_lote = 0u64;
+        async {
             for candidato in lote {
                 if registros.len() == limite {
-                    break 'paginas;
+                    parada = Parada::Limite;
+                    break;
                 }
                 if examinados >= orcamento {
-                    interrompido = true;
-                    break 'paginas;
+                    parada = Parada::Orcamento;
+                    break;
                 }
                 examinados += 1;
                 posicao += 1;
+                checks_no_lote += 1;
                 if autorizado(estado, usuario, candidato.id).await? {
                     registros.push(candidato);
                 }
             }
-            if tamanho_lote < TAMANHO_LOTE {
-                fim = true;
-                break;
-            }
+            Ok::<(), ErroBusca>(())
         }
+        .instrument(fase.clone())
+        .await?;
+        fase.record("busca.checks", checks_no_lote);
 
-        span.record("examinados", examinados);
-        span.record("retornados", registros.len());
-
-        let proximo_cursor = if fim {
-            None
-        } else {
-            Some(cursor::codificar(
-                &estado.chave,
-                &usuario_txt,
-                &fingerprint,
-                posicao,
-            )?)
-        };
-        Ok(Resposta {
-            registros,
-            proximo_cursor,
-            interrompido_por_orcamento: interrompido,
-        })
+        match parada {
+            Parada::Limite => break 'paginas,
+            Parada::Orcamento => {
+                interrompido = true;
+                break 'paginas;
+            }
+            Parada::Continuar => {}
+        }
+        if tamanho_lote < TAMANHO_LOTE {
+            fim = true;
+            break;
+        }
     }
-    .instrument(span.clone())
-    .await;
-    resultado
+
+    let permitidos = registros.len();
+    span.record("busca.examinados", examinados as u64);
+    span.record("busca.retornados", permitidos as u64);
+    span.record("busca.negados", (examinados - permitidos) as u64);
+    span.record("busca.checks", examinados as u64);
+    span.record("busca.interrompida", interrompido);
+    metricas::candidatos(permitidos as u64, (examinados - permitidos) as u64);
+    if interrompido {
+        metricas::interrompida();
+    }
+
+    let proximo_cursor = if fim {
+        None
+    } else {
+        Some(cursor::codificar(
+            &estado.chave,
+            &usuario_txt,
+            &fingerprint,
+            posicao,
+        )?)
+    };
+    Ok(Resposta {
+        registros,
+        proximo_cursor,
+        interrompido_por_orcamento: interrompido,
+    })
 }
 
-// Um check por candidato, sequencial (linha de base do plano). Erro do OpenFGA vira erro da busca.
+// Um check por candidato. Erro do OpenFGA vira erro da busca, sem o detalhe: a mensagem
+// do provedor não entra em log nem em resposta (plano, seção 7).
 async fn autorizado(estado: &Estado, usuario: Uuid, registro: Uuid) -> Result<bool, ErroBusca> {
     estado
         .fga
@@ -285,7 +383,7 @@ async fn autorizado(estado: &Estado, usuario: Uuid, registro: Uuid) -> Result<bo
             &format!("record:{registro}"),
         )
         .await
-        .map_err(|e| ErroBusca::Autorizacao(e.to_string()))
+        .map_err(|_| ErroBusca::Autorizacao)
 }
 
 #[cfg(test)]

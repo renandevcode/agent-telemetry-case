@@ -10,6 +10,7 @@ mod db;
 mod http;
 #[cfg(test)]
 mod integracao;
+mod metricas;
 
 use std::env;
 use std::error::Error;
@@ -26,8 +27,12 @@ const CHAVE_MINIMA: usize = 32;
 async fn main() -> Result<(), Box<dyn Error>> {
     let telemetry = telemetry::init("search-api")?;
     let result = run().await;
-    if let Err(err) = &result {
-        tracing::error!(erro = %err, "search-api terminou com erro");
+    if result.is_err() {
+        // Sem a mensagem do erro: pode vir de biblioteca e trazer URL ou credencial.
+        tracing::error!(
+            erro.categoria = "inicializacao",
+            "search-api terminou com erro"
+        );
     }
     telemetry.shutdown();
     result

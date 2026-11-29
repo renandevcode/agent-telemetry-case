@@ -10,6 +10,7 @@ axum.workspace = true
 base64 = "0.22.1"
 common = { path = "../common" }
 hmac = "0.13.0"
+opentelemetry.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.11.2"
@@ -22,3 +23,6 @@ uuid = { version = "1.29.3", features = ["serde"] }
 # Testes de HTTP chamam o roteador direto, sem abrir porta. Mesma versão já usada pelo common.
 [dev-dependencies]
 tower.workspace = true
+opentelemetry_sdk.workspace = true
+# Captura em memória dos spans, para a prova automática da árvore da busca.
+telemetry = { path = "../telemetry", features = ["testing"] }

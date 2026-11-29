@@ -1,12 +1,19 @@
 // Consultas do CRM. Todo SQL é fixo, em texto; valores vêm sempre por parâmetro ($n).
 // Nunca montamos SQL a partir de texto do usuário.
+//
+// Cada função abre um span próprio (`db.acquire` ou `db.query`) e registra a duração na
+// métrica de banco. Os spans levam só o nome da operação, nunca o SQL nem os parâmetros.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
-use sqlx::PgPool;
+use sqlx::pool::PoolConnection;
 use sqlx::postgres::PgPoolOptions;
+use sqlx::{PgConnection, PgPool, Postgres};
+use tracing::Instrument;
 use uuid::Uuid;
+
+use crate::metricas;
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq, sqlx::FromRow)]
 pub struct Registro {
@@ -38,11 +45,42 @@ pub async fn connect_with_retry(
     }
 }
 
-pub async fn usuario_existe(pool: &PgPool, usuario: Uuid) -> Result<bool, sqlx::Error> {
-    sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM users WHERE id = $1)")
+/// Pega uma conexão do pool. A espera aqui é contenção: o span mostra quanto a busca esperou.
+pub async fn conexao(pool: &PgPool) -> Result<PoolConnection<Postgres>, sqlx::Error> {
+    let span = tracing::info_span!(
+        "db.acquire",
+        "db.operacao" = "acquire",
+        "otel.status_code" = tracing::field::Empty
+    );
+    let inicio = Instant::now();
+    let resultado = pool.acquire().instrument(span.clone()).await;
+    if resultado.is_err() {
+        span.record("otel.status_code", "ERROR");
+    }
+    metricas::duracao_banco("acquire", inicio.elapsed());
+    resultado
+}
+
+pub async fn usuario_existe(
+    conexao: &mut PgConnection,
+    usuario: Uuid,
+) -> Result<bool, sqlx::Error> {
+    let span = tracing::info_span!(
+        "db.query",
+        "db.operacao" = "usuario_existe",
+        "otel.status_code" = tracing::field::Empty
+    );
+    let inicio = Instant::now();
+    let resultado = sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM users WHERE id = $1)")
         .bind(usuario)
-        .fetch_one(pool)
-        .await
+        .fetch_one(conexao)
+        .instrument(span.clone())
+        .await;
+    if resultado.is_err() {
+        span.record("otel.status_code", "ERROR");
+    }
+    metricas::duracao_banco("usuario_existe", inicio.elapsed());
+    resultado
 }
 
 // Filtros já validados. None = filtro ausente: o SQL aceita NULL e ignora o filtro.
@@ -58,12 +96,19 @@ pub struct FiltrosSql<'a> {
 // Uma página de candidatos a partir de `deslocamento`, na ordem estável por `id`.
 // Os candidatos ainda não passaram pela autorização; quem decide é o OpenFGA.
 pub async fn candidatos(
-    pool: &PgPool,
+    conexao: &mut PgConnection,
     f: &FiltrosSql<'_>,
     deslocamento: i64,
     tamanho: i64,
 ) -> Result<Vec<Registro>, sqlx::Error> {
-    sqlx::query_as::<_, Registro>(
+    let span = tracing::info_span!(
+        "db.query",
+        "db.operacao" = "candidatos",
+        "db.linhas" = tracing::field::Empty,
+        "otel.status_code" = tracing::field::Empty
+    );
+    let inicio = Instant::now();
+    let resultado = sqlx::query_as::<_, Registro>(
         "SELECT id, title AS titulo, company_name AS empresa, description AS descricao,
                 status, visibility AS visibilidade, amount::text AS valor,
                 expected_close_date::text AS fechamento
@@ -85,6 +130,13 @@ pub async fn candidatos(
     .bind(f.fechamento_ate)
     .bind(deslocamento)
     .bind(tamanho)
-    .fetch_all(pool)
-    .await
+    .fetch_all(conexao)
+    .instrument(span.clone())
+    .await;
+    match &resultado {
+        Ok(linhas) => span.record("db.linhas", linhas.len() as u64),
+        Err(_) => span.record("otel.status_code", "ERROR"),
+    };
+    metricas::duracao_banco("candidatos", inicio.elapsed());
+    resultado
 }
