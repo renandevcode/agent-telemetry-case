@@ -247,7 +247,7 @@ Nenhum dos dois imprime a chave. O `.env` continua fora do git.
 
 Uma tarefa gera uma árvore: `agent.task` → `llm.call` → `tool.search_records` → `search.request` → `busca.requisicao` (search-api) → `busca.registros` → `authorization.phase` → `openfga.check`, com `db.acquire`/`db.query` e `retry.wait` quando houver retentativa. O agente envia o `traceparent` (W3C) à busca.
 
-Para gerar um trace de teste sem custo: `docker compose --profile test run --rm tests cargo test --locked -p agent integracao_trace -- --ignored --nocapture` imprime os `trace_id` das tarefas.
+Para gerar os traces de teste sem custo, com os `trace_id` impressos: `docker compose --profile test run --rm tests cargo test --locked -p agent integracao_telemetria -- --ignored --nocapture`. Esse teste roda tudo numa única sessão de telemetria (o subscriber global só pode ser instalado uma vez por processo).
 
 ### Consultas (TraceQL e PromQL)
 
@@ -297,13 +297,13 @@ Os valores medidos com dados reais estão no WORKLOG, seção "Verificações da
 - **Configuração neste repositório**:
   - Loki: `infra/lgtm/loki-config.yaml` (`retention_period: 336h`, `compactor.retention_enabled: true`). Verificado no `/config`.
   - Prometheus: `--storage.tsdb.retention.time=30d` via `PROMETHEUS_EXTRA_ARGS` no `compose.yaml`.
-- **Herdado da imagem** (`grafana/otel-lgtm:0.41.2`): Tempo com `block_retention` de 336h (14 dias). Não há configuração própria: a chave `compactor` no nível superior foi recusada pelo Tempo 3.1.1.
+- **Padrão do Tempo, não configurado por nós** (`grafana/otel-lgtm:0.41.2`): `block_retention` de 336h (14 dias). Evidência: o arquivo `/otel-lgtm/tempo-config.yaml` da imagem não tem nenhuma chave de retenção, e a configuração efetiva (`/status/config`) mostra 336h. Tentamos fixar o valor com a chave `compactor` no nível superior; o Tempo 3.1.1 recusou, então não há configuração própria.
 - **Recomendação, não implementado**: o `lgtm` não tem volume no Compose, então os dados somem ao recriar o contêiner. Para retenção real, é preciso um volume nomeado para cada componente.
 
 ### Limitações
 
-- Logs: ingestão confirmada no coletor e no Loki (58 registros), mas a leitura de linhas no Loki voltou vazia. Ver WORKLOG, "Limitações da E5".
-- Busca TraceQL por atributo de um span antigo pode voltar vazia mesmo com o trace armazenado (ver WORKLOG, "Limitações da E5"). Consulta por ID do trace funciona.
+- Logs: lidos do Loki para tarefas reais e de teste, com trace_id igual ao do Tempo. Um processo de longa duração que estava vivo desde 28/11 nunca exportou os próprios logs, e a causa não foi identificada (ver WORKLOG, "Limitações da E5").
+- Busca TraceQL pode voltar vazia logo depois de um trace ser gravado, por um tempo. A consulta por ID (`GET /api/traces/<id>`) não falha.
 - Sem CPU, memória, bytes ou exemplars.
 - Custo só informado pelo provedor; custo estimado não foi implementado.
 - Consulta instantânea no Prometheus não mostra séries de processos encerrados.

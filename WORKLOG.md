@@ -536,8 +536,8 @@ Chamadas ao modelo com o falso: nenhum custo.
 
 ## Limitações da E5
 
-- **Logs não verificados na leitura.** Medido: o coletor do LGTM aceitou 58 registros de log (`otelcol_receiver_accepted_log_records_total`) e enviou os 58 ao Loki sem falha (`otelcol_exporter_sent_log_records_total`, `otelcol_exporter_send_failed_log_records_total` ausente); o Loki também contou 58 linhas recebidas (`loki_distributor_lines_received_total`). Mas as consultas de linhas no Loki voltam vazias em qualquer janela, enquanto as labels existem. Não consegui explicar por que, e o log do Loki vem desligado na imagem (`logging=false`). Sem leitura, o marcador de controle nos logs não foi provado. Próximo passo: investigar com a API do Loki de dentro do contêiner, ou com o Grafana.
-- **Busca TraceQL do marcador de controle voltou vazia depois do flush.** Medido: logo após a execução, `{ span.controle = "MARCA-CONTROLE-6f0e" }` retornou 1 trace; depois, o mesmo trace (`1fa22e11e3493cd8b9a09dec3e472379`) não aparece em `{ name = "teste.controle" }` nem em `{ span.controle = … }`, com janela de 24 h, enquanto `GET /api/traces/<id>` retorna HTTP 200 com o trace. A busca inspecionou 3 blocos e concluiu 6 de 6 jobs, então não houve varredura pulada. Não investiguei a causa no índice do Tempo. Consultas validadas hoje: `{ name = "agent.task" }`, `{ name = "openfga.check" }`, `{ span.task.status = "ok" }`, `{ resource.service.name = "search-api" }`. Consulta de erro (`status = error`) não validada.
+- **Logs: provados, com uma ressalva.** Lidos do Loki: (i) log `tarefa concluída` de uma tarefa real com o `trace_id` do Tempo e o `span_id` do próprio `agent.task`; (ii) marcador de controle presente como metadado e marcadores de dado ausentes; (iii) retenção `2w` no `/config`. Ressalva: os logs de um processo do agente que ficou vivo desde 28/11 (`service_instance_id` `1-1795908344…`, que atendeu a segunda tarefa real) **nunca chegaram** ao Loki; só o `serviço encerrando` dele chegou, no encerramento. A causa não foi identificada. Testado e descartado: pressão de disco como causa do que está sumindo hoje (com o disco em 87%, os logs novos chegam); o processo de teste vivo exporta sem `shutdown` (diagnóstico: 2 linhas no Loki em 8 s). Hipótese não testada: falha do exportador no processo de longa duração, que só se manifestou em um processo antigo.
+- **TraceQL: vazia por um tempo, depois funcionou.** Na primeira rodada, a busca do controle voltou vazia cerca de uma hora depois de criado (com janela de 24 h), enquanto `GET /api/traces/<id>` funcionava. Na rodada seguinte, com a mesma janela, a busca voltou 2 e depois 3 traces. Não identifiquei a causa (lag de indexação do Tempo é a hipótese mais provável, não provada). Alternativa sempre disponível: `GET /api/traces/<trace_id>`, que nunca falhou.
 - **Sem CPU, memória, bytes ou exemplars.** Não implementados nesta etapa.
 - **Custo estimado não implementado.** Só o custo informado pelo provedor entra em `atlas.llm.custo_usd`.
 - **Métricas de processo encerrado**: consultas instantâneas não mostram séries de processos que já terminaram. Usar `query_range` para ver o histórico.
@@ -550,4 +550,66 @@ Chamadas ao modelo com o falso: nenhum custo.
 - Aceite da E5.
 - Confirmar a limpeza de disco (94%), se quiser que eu libere espaço. Nada foi removido.
 - Decidir se a investigação do Loki entra antes da E6 ou fica registrada como pendência.
+
+## Pendências do aceite da E5 (29/11/2026)
+
+### Disco (autorizado: só os itens listados)
+
+- Antes: `/` a 94% (14 GB livres). `docker system df`: imagens 43,12 GB (10,38 GB recuperável), build cache 9,93 GB (3,81 GB recuperável), `target/` do projeto 13 GB.
+- Feito: `cargo clean` deste projeto (12,5 GiB), `docker builder prune -f` (cache de build, 3,8 GB), `docker image prune -f` (imagens sem tag).
+- Depois: `/` a 87% (30 GB livres). Não foi preciso listar os maiores diretórios.
+- Não foi usado: `docker system prune`, `docker volume prune`, `prune -a`. Nenhuma imagem, volume ou contêiner de outro projeto foi tocado.
+
+### Logs no Loki (item 2)
+
+- Hipótese 1 (disco): não confirmada. Com o disco livre, a leitura dos logs antigos continuou vazia, e os logs novos chegam sem problema.
+- Diagnóstico: um teste com processo vivo, sem `shutdown`, emitiu um log e o Loki devolveu 2 linhas em 8 s (`linhas_no_loki_sem_shutdown=2`). A exportação periódica funciona.
+- Prova lida do Loki, com janela explícita:
+  - (i) tarefa real `ee2a54c7c63fcf09c3208eb81cea75f0`: log `tarefa concluída` com esse `trace_id`; o `span_id` do log é o do `agent.task` no Tempo (decodificado de base64; o JSON do Tempo usa base64).
+  - (i) teste de erro `43206f8d19c9db2059e47a17b3b641f5`: log `tarefa não concluída` com o mesmo `trace_id`, e o trace existe no Tempo.
+  - (ii) `controle="MARCA-CONTROLE-6f0e"` como metadado: 3 registros. Os marcadores de dado (`MARCA-PERGUNTA-0a9b`, `MARCA-FILTRO-5c2d`, `MARCA-CRM-8e4f`, `MARCA-ERRO-BUSCA-1a2b`, `MARCA-ERRO-MODELO-3d7c`): 0, no corpo e nos metadados, em 1 h de logs.
+  - (iii) retenção: `retention_enabled: true`, `retention_period: 2w` no `/config`.
+- Erro de método meu, corrigido: a primeira busca de controle usava filtro de linha (`|=`), que olha só o corpo. O marcador está em metadado estruturado.
+- Não resolvido: logs de um processo de longa duração (`1-1795908344…`, no ar desde 28/11) nunca chegaram. Só o `serviço encerrando` dele chegou. O processo reiniciado exporta normalmente (`serviço iniciado` e `escutando HTTP` chegaram em 20 s). Não identifiquei a causa; não afirmo um mecanismo.
+- O log do Loki não foi ativado (`logging=false` na imagem): não consegui ler o motivo interno.
+
+### TraceQL (item 3)
+
+- Consultas validadas com janela explícita de 24 h, depois de alguns minutos:
+  - `{ name = "agent.task" }`: 20 (limite da consulta)
+  - `{ span.task.status = "ok" }`: 20
+  - `{ resource.service.name = "search-api" && name = "openfga.check" }`: 20
+  - `{ status = error }`: 3, inclusive o trace de erro `43206f8d…`
+  - `{ name = "search.request" && status = error }`: 1
+  - `{ span.controle = "MARCA-CONTROLE-6f0e" }`: 3
+- A consulta de erro foi validada com erro real: o teste `integracao_telemetria_no_compose` aponta a busca para um endereço inexistente. A tarefa falha (`status != ok`), e o trace fica com status ERROR.
+- Causa das buscas vazias antes: não confirmada. Na mesma janela, a busca do controle voltou vazia no início e funcionou depois. Alternativa sempre disponível: `GET /api/traces/<trace_id>`, que funcionou em todos os casos.
+
+### Retenção do Tempo (item 4)
+
+- O arquivo que o contêiner lê, `/otel-lgtm/tempo-config.yaml` (da imagem), não tem nenhuma chave de retenção (`grep retention|compaction` vazio).
+- A configuração efetiva (`/status/config`) mostra `block_retention: 336h0m0s` e `compacted_block_retention: 1h0m0s`.
+- Conclusão: 336 h é o padrão do Tempo 3.1.1, não configurado por nós. Nossa tentativa de fixar com `compactor` foi recusada pelo Tempo.
+
+### Validação final (item 5)
+
+- Bug encontrado e corrigido: os três testes de trace no mesmo binário chamavam `telemetry::init` mais de uma vez, e o segundo falhava com `SetGlobalDefaultError`. A suíte padrão do Compose ficou vermelha. Corrigido em `ec44609` (um único teste, uma única sessão).
+- Suíte completa do Compose no HEAD (`docker compose --profile test run --rm --build tests`), exit 0:
+  - agente: 1 passou, 0 falhas
+  - busca (search-api): 12 passaram, 0 falhas
+  - seed: 4 passaram, 0 falhas
+- `cargo fmt --all -- --check`: sem diferença.
+- `cargo clippy --workspace --all-targets -- -D warnings`: sem avisos.
+- Teste de telemetria ponta a ponta, rodada final: trace_ids `8dab5acf…` (sequencial 1), `ffa9a4b9…` (sequencial 2), `3f974564…` e `2c8f04a2…` (simultâneas), `9c4f0f0e…` (marcadores), `43206f8d…` (erro). Os cinco traces de tarefa têm 78, 78, 78, 78 e 11 spans; marcadores de dado nos traces: nenhum.
+- Observação: uma execução com `--ignored` sem `--skip real_` roda também os testes com o modelo real, que falham sem `OPENROUTER_API_KEY` no serviço `tests`. Isso é esperado; a suíte padrão não roda esses testes.
+
+### Gasto da E5 (atualizado)
+
+- Tarefas reais: 3 no total, cada uma `usage.cost` = 0,00032766. Total: **US$ 0,00098298**, dentro do limite de US$ 0,05.
+- `/key` antes: 0,00165138. Depois da primeira tarefa desta fase: 0,00197904 (confere). As outras duas ainda não aparecem no `/key`, pela mesma defasagem observada antes.
+
+### Pendências com Renan (fechadas nesta fase)
+
+- Disco: resolvido (87%). Nada além do autorizado foi removido.
+- Aceite da E5 com a ressalva dos logs do processo de longa duração (não resolvido).
 
