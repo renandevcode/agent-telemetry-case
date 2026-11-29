@@ -1,0 +1,10 @@
+{
+  "conjunto": "piloto",
+  "concorrencia": 1,
+  "tarefas": 5,
+  "inicio_run_utc": "2026-11-29T14:40:17+00:00",
+  "fim_run_utc": "2026-11-29T14:40:34+00:00",
+  "por_status": {
+    "ok": 5
+  }
+}

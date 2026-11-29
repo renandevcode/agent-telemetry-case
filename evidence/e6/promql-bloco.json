@@ -1,0 +1,68 @@
+{
+  "t0_unix": 1795963241.0,
+  "t1_unix": 1795963449.0,
+  "deltas": {
+    "tarefas": {
+      "{\"task_status\": \"ok\"}": 54.0
+    },
+    "tarefa_duracao": {
+      "{}": 201.182381
+    },
+    "tarefa_contagem": {
+      "{}": 54.0
+    },
+    "llm_duracao": {
+      "{}": 188.424803
+    },
+    "llm_contagem": {
+      "{}": 130.0
+    },
+    "busca_cliente_duracao": {
+      "{}": 12.724449
+    },
+    "busca_cliente_contagem": {
+      "{}": 74.0
+    },
+    "busca_servidor_duracao": {
+      "{}": 11.579246
+    },
+    "busca_servidor_contagem": {
+      "{}": 65.0
+    },
+    "autorizacao_duracao": {
+      "{}": 10.935935
+    },
+    "autorizacao_contagem": {
+      "{}": 6551.0
+    },
+    "banco_duracao": {
+      "{}": 0.484777
+    },
+    "banco_contagem": {
+      "{}": 472.0
+    },
+    "candidatos": {
+      "{\"busca_decisao\": \"negado\"}": 4749.0,
+      "{\"busca_decisao\": \"permitido\"}": 1802.0
+    },
+    "interrompidas": {},
+    "tokens": {
+      "{\"llm_token_tipo\": \"cache\"}": 361136.0,
+      "{\"llm_token_tipo\": \"entrada\"}": 504429.0,
+      "{\"llm_token_tipo\": \"raciocinio\"}": 0.0,
+      "{\"llm_token_tipo\": \"saida\"}": 20719.0
+    },
+    "custo_usd": {
+      "{}": 0.039342
+    },
+    "retentativas": {}
+  },
+  "medias": {
+    "tarefa_media_s": 3.725599648148148,
+    "llm_media_s": 1.4494215615384616,
+    "busca_cliente_media_s": 0.17195201351351352,
+    "busca_servidor_media_s": 0.17814224615384613,
+    "autorizacao_media_s": 0.001669353533811632,
+    "banco_media_s": 0.0010270699152542372
+  }
+}

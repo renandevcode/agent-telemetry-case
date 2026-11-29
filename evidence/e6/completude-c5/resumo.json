@@ -1,0 +1,10 @@
+{
+  "conjunto": "completude",
+  "concorrencia": 5,
+  "tarefas": 10,
+  "inicio_run_utc": "2026-11-29T14:39:17+00:00",
+  "fim_run_utc": "2026-11-29T14:39:34+00:00",
+  "por_status": {
+    "ok": 10
+  }
+}
