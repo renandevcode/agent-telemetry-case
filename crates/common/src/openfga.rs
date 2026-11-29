@@ -6,8 +6,25 @@ use std::error::Error;
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use std::sync::OnceLock;
+use std::time::Instant;
+
+use opentelemetry::metrics::Histogram;
+use opentelemetry::{KeyValue, global};
 use tracing::Instrument;
 use uuid::Uuid;
+
+// Duração de cada check, por decisão. Criado uma vez; o atributo tem só três valores fixos.
+fn duracao_check() -> &'static Histogram<f64> {
+    static HISTOGRAMA: OnceLock<Histogram<f64>> = OnceLock::new();
+    HISTOGRAMA.get_or_init(|| {
+        global::meter("atlas")
+            .f64_histogram("atlas.authorization.duracao")
+            .with_unit("s")
+            .with_description("Duração de cada check no OpenFGA, por resultado")
+            .build()
+    })
+}
 
 // Tupla do OpenFGA: quem (`user`) tem qual `relation` sobre qual `object`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -194,8 +211,11 @@ impl Client {
         let span = tracing::info_span!(
             "openfga.check",
             "openfga.operation" = "check",
-            "openfga.allowed" = tracing::field::Empty
+            "openfga.allowed" = tracing::field::Empty,
+            "authorization.resultado" = tracing::field::Empty,
+            "otel.status_code" = tracing::field::Empty
         );
+        let inicio = Instant::now();
         let decisao: Result<bool, Box<dyn Error>> = async {
             let value: Value = self
                 .http
@@ -213,9 +233,24 @@ impl Client {
         }
         .instrument(span.clone())
         .await;
-        if let Ok(allowed) = &decisao {
-            span.record("openfga.allowed", *allowed);
-        }
+        // Negar acesso não é erro: o span só vira ERROR quando o OpenFGA falha de fato.
+        let rotulo: &'static str = match &decisao {
+            Ok(allowed) => {
+                span.record("openfga.allowed", *allowed);
+                let rotulo = if *allowed { "permitido" } else { "negado" };
+                span.record("authorization.resultado", rotulo);
+                rotulo
+            }
+            Err(_) => {
+                span.record("authorization.resultado", "erro");
+                span.record("otel.status_code", "ERROR");
+                "erro"
+            }
+        };
+        duracao_check().record(
+            inicio.elapsed().as_secs_f64(),
+            &[KeyValue::new("authorization.resultado", rotulo)],
+        );
         decisao
     }
 

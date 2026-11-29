@@ -13,8 +13,11 @@ reqwest = { version = "0.13.5", default-features = false, features = ["json"] }
 uuid = "1.29.3"
 tokio.workspace = true
 tracing.workspace = true
+tracing-opentelemetry.workspace = true
 
 [dev-dependencies]
+opentelemetry_sdk.workspace = true
+telemetry = { path = "../telemetry", features = ["testing"] }
 serde_json.workspace = true
 tower.workspace = true
 tracing-subscriber.workspace = true
