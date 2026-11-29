@@ -224,3 +224,87 @@ docker compose --profile test run --rm tests cargo test --locked -p agent real_ 
 - **Logs fora de span:** os logs são emitidos dentro de spans (`ops.startup`, `ops.listen`, `ops.probe`, `ops.seed`), então carregam `trace_id`. Não foi auditado se bibliotecas de terceiros emitem logs fora de span.
 - **Chave do OpenRouter** verificada em 27/11/2026 é de conta gratuita (`is_free_tier`), com limite de US$ 0,50 configurado na chave.
 - **Segredos no Compose:** as URLs de conexão do `seed` e do OpenFGA são montadas com a senha a partir do `.env`. Ficam visíveis em `docker inspect` na máquina local. Não são publicadas em lugar nenhum.
+
+## Telemetria, privacidade e retenção (E5)
+
+### Perfis do Compose
+
+- `tests` (perfil `test`): roda os testes sem `OPENROUTER_API_KEY` e sem a rede `egress`. Não tem acesso à internet, só ao banco, ao OpenFGA, à busca e ao LGTM. Use:
+
+  ```sh
+  docker compose --profile test run --rm --build tests
+  ```
+
+- `tests-real` (perfil `real`): o único serviço com a chave e a rede `egress`. Só para o teste com o modelo real, com teto de custo. Use:
+
+  ```sh
+  docker compose --profile real run --rm tests-real
+  ```
+
+Nenhum dos dois imprime a chave. O `.env` continua fora do git.
+
+### Trace de ponta a ponta
+
+Uma tarefa gera uma árvore: `agent.task` → `llm.call` → `tool.search_records` → `search.request` → `busca.requisicao` (search-api) → `busca.registros` → `authorization.phase` → `openfga.check`, com `db.acquire`/`db.query` e `retry.wait` quando houver retentativa. O agente envia o `traceparent` (W3C) à busca.
+
+Para gerar um trace de teste sem custo: `docker compose --profile test run --rm tests cargo test --locked -p agent integracao_trace -- --ignored --nocapture` imprime os `trace_id` das tarefas.
+
+### Consultas (TraceQL e PromQL)
+
+Os endereços estão dentro do contêiner `lgtm`, porque só a porta 3000 (Grafana) é publicada. Exemplo:
+
+```sh
+docker compose exec -T lgtm curl -s localhost:3200/api/traces/<trace_id>            # Tempo
+docker compose exec -T lgtm curl -s -G localhost:9090/api/v1/query --data-urlencode 'query=...'   # Prometheus
+```
+
+TraceQL (Tempo, `localhost:3200/api/search?q=...`):
+
+- Tarefas: `{ name = "agent.task" }` (validada: retorna tarefas reais)
+- Checks de autorização: `{ name = "openfga.check" }` (validada)
+- Spans da busca: `{ resource.service.name = "search-api" }` (validada)
+- Tarefas com status ok: `{ span.task.status = "ok" }` (validada)
+- Buscas com erro: `{ name = "search.request" && status = error }`: **não validada** (nesta execução não houve erro; a consulta é só sintaxe até haver um trace com erro)
+- Não funciona para o marcador de controle: `{ span.controle = "MARCA-CONTROLE-6f0e" }` retornou 0, embora o trace seja lido pelo ID. Ver WORKLOG, "Limitações da E5".
+
+PromQL (Prometheus, uma consulta por linha):
+
+- Tarefas por resultado: `sum by (task_status) (atlas_tarefa_total)`
+- Latência média por etapa (cada uma é `soma / contagem` do histograma):
+  - tarefa: `sum(atlas_tarefa_duracao_seconds_sum) / sum(atlas_tarefa_duracao_seconds_count)`
+  - modelo: `sum(atlas_llm_duracao_seconds_sum) / sum(atlas_llm_duracao_seconds_count)`
+  - busca vista pelo agente: `sum(atlas_busca_cliente_duracao_seconds_sum) / sum(atlas_busca_cliente_duracao_seconds_count)`
+  - busca no servidor: `sum(atlas_busca_duracao_seconds_sum) / sum(atlas_busca_duracao_seconds_count)`
+  - banco: `sum(atlas_db_duracao_seconds_sum) / sum(atlas_db_duracao_seconds_count)`
+  - autorização: `sum(atlas_authorization_duracao_seconds_sum) / sum(atlas_authorization_duracao_seconds_count)`
+- Tokens por tipo: `sum by (llm_token_tipo) (atlas_llm_tokens_total)`
+- Custo informado pelo provedor: `sum(atlas_llm_custo_usd_USD_total)`
+- Candidatos por decisão: `sum by (busca_decisao) (atlas_busca_candidatos_total)`
+- Falhas de exportação: `sum by (atlas_sinal) (atlas_telemetry_falhas_exportacao_total)`
+
+Os valores medidos com dados reais estão no WORKLOG, seção "Verificações da E5".
+
+### Privacidade
+
+- **Lista de atributos permitidos** por sinal, em `crates/telemetry/src/permitidos.rs`. Atributo fora da lista é descartado pelo teste. Teste de controle: o marcador de controle aparece no Tempo, então a busca nos sinais funciona.
+- Marcadores sintéticos (`MARCA-…`) na pergunta, em filtros e em erros não aparecem em nenhum trace de tarefa.
+- Erros de OpenFGA, do banco e do modelo carregam só a categoria (`erro.categoria`), nunca a mensagem nem o conteúdo.
+- Rótulos de métrica vêm de listas fixas. Nenhum rótulo recebe ID, pergunta ou filtro.
+- Referência de usuário só como HMAC.
+
+### Retenção
+
+- **Configuração neste repositório**:
+  - Loki: `infra/lgtm/loki-config.yaml` (`retention_period: 336h`, `compactor.retention_enabled: true`). Verificado no `/config`.
+  - Prometheus: `--storage.tsdb.retention.time=30d` via `PROMETHEUS_EXTRA_ARGS` no `compose.yaml`.
+- **Herdado da imagem** (`grafana/otel-lgtm:0.41.2`): Tempo com `block_retention` de 336h (14 dias). Não há configuração própria: a chave `compactor` no nível superior foi recusada pelo Tempo 3.1.1.
+- **Recomendação, não implementado**: o `lgtm` não tem volume no Compose, então os dados somem ao recriar o contêiner. Para retenção real, é preciso um volume nomeado para cada componente.
+
+### Limitações
+
+- Logs: ingestão confirmada no coletor e no Loki (58 registros), mas a leitura de linhas no Loki voltou vazia. Ver WORKLOG, "Limitações da E5".
+- Busca TraceQL por atributo de um span antigo pode voltar vazia mesmo com o trace armazenado (ver WORKLOG, "Limitações da E5"). Consulta por ID do trace funciona.
+- Sem CPU, memória, bytes ou exemplars.
+- Custo só informado pelo provedor; custo estimado não foi implementado.
+- Consulta instantânea no Prometheus não mostra séries de processos encerrados.
+
