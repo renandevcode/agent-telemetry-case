@@ -14,7 +14,7 @@ reqwest = { version = "0.13.5", default-features = false, features = ["json", "r
 serde.workspace = true
 serde_json.workspace = true
 telemetry = { path = "../telemetry" }
-tokio = { workspace = true, features = ["time"] }
+tokio = { workspace = true, features = ["time", "sync"] }
 tracing.workspace = true
 tracing-opentelemetry.workspace = true
 uuid = { version = "1.29.3", features = ["serde", "v4"] }
@@ -23,4 +23,7 @@ uuid = { version = "1.29.3", features = ["serde", "v4"] }
 # real lê a referência de permissão direto do PostgreSQL.
 [dev-dependencies]
 tower.workspace = true
+opentelemetry_sdk.workspace = true
+# Captura em memória dos três sinais, só nos testes de telemetria.
+telemetry = { path = "../telemetry", features = ["testing"] }
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "uuid"] }

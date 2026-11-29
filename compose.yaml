@@ -60,8 +60,14 @@ services:
     networks: [internal]
 
   lgtm:
-    # Grafana, Loki, Tempo, Mimir e o receptor OTLP em uma imagem. Porta 4318: OTLP/HTTP.
+    # Grafana, Loki, Tempo, Prometheus e o receptor OTLP em uma imagem. Porta 4318: OTLP/HTTP.
     image: grafana/otel-lgtm:0.41.2
+    environment:
+      # Retenção de métricas: 30 dias (plano, seção 7). Padrão da imagem: 15 dias.
+      PROMETHEUS_EXTRA_ARGS: --storage.tsdb.retention.time=30d
+    volumes:
+      # Config do Loki com retenção de 14 dias (ver infra/lgtm).
+      - ./infra/lgtm/loki-config.yaml:/otel-lgtm/loki-config.yaml:ro
     ports:
       - "127.0.0.1:3000:3000"
     networks: [internal]
@@ -118,16 +124,47 @@ services:
       OPENFGA_STORE_ID: ${OPENFGA_STORE_ID:?defina OPENFGA_STORE_ID no .env}
       OPENFGA_MODEL_ID: ${OPENFGA_MODEL_ID:?defina OPENFGA_MODEL_ID no .env}
       CURSOR_HMAC_KEY: ${CURSOR_HMAC_KEY:?defina CURSOR_HMAC_KEY no .env}
-      # Só os testes reais do agente usam estas duas: o teste de isolamento chama o modelo
-      # e a busca. Os testes normais não as lêem.
+      # Testes com a busca real e telemetria real, sem modelo pago. Sem chave e sem saída.
       SEARCH_API_URL: http://search-api:8081
-      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:?defina OPENROUTER_API_KEY no .env}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
     depends_on:
       postgres:
         condition: service_healthy
       openfga:
         condition: service_started
       search-api:
+        condition: service_started
+      lgtm:
+        condition: service_started
+    networks: [internal]
+
+  # Único serviço com a chave do OpenRouter e saída de rede. Só com o perfil `real`, que
+  # gasta crédito: `docker compose --profile real run --rm tests-real`. Nunca sobe no `up`.
+  tests-real:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: test
+    profiles: [real]
+    restart: "no"
+    environment:
+      DATABASE_URL: postgres://atlas:${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}@postgres:5432/crm?sslmode=disable
+      OPENFGA_URL: http://openfga:8080
+      OPENFGA_STORE_ID: ${OPENFGA_STORE_ID:?defina OPENFGA_STORE_ID no .env}
+      OPENFGA_MODEL_ID: ${OPENFGA_MODEL_ID:?defina OPENFGA_MODEL_ID no .env}
+      CURSOR_HMAC_KEY: ${CURSOR_HMAC_KEY:?defina CURSOR_HMAC_KEY no .env}
+      SEARCH_API_URL: http://search-api:8081
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:?defina OPENROUTER_API_KEY no .env}
+    command: ["cargo", "test", "--locked", "-p", "agent", "real_", "--", "--ignored", "--nocapture", "--test-threads=1"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      openfga:
+        condition: service_started
+      search-api:
+        condition: service_started
+      lgtm:
         condition: service_started
     networks: [internal, egress]
 

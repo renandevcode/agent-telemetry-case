@@ -19,7 +19,7 @@ use uuid::Uuid;
 use crate::agente::{self, Estado, Status};
 use crate::config::Config;
 
-async fn usuario_do_seed(pool: &PgPool, email: &str) -> Uuid {
+pub(crate) async fn usuario_do_seed(pool: &PgPool, email: &str) -> Uuid {
     sqlx::query_scalar("SELECT id FROM users WHERE email = $1")
         .bind(email)
         .fetch_one(pool)

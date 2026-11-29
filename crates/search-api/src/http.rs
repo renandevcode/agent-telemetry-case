@@ -8,6 +8,7 @@ use axum::routing::post;
 use axum::{Json, Router};
 use serde::Deserialize;
 use serde_json::json;
+use tracing::Instrument;
 use uuid::Uuid;
 
 use crate::busca::{self, ErroBusca, Estado, Filtros, Resposta};
@@ -26,29 +27,40 @@ pub fn rotas(estado: Estado) -> Router {
         .with_state(estado)
 }
 
+// O span do pedido é filho do `traceparent` que veio do agente: um só trace cobre os dois serviços.
 async fn buscar_registros(
     State(estado): State<Estado>,
     cabecalhos: HeaderMap,
     Json(pedido): Json<Pedido>,
 ) -> Result<Json<Resposta>, ErroHttp> {
-    let usuario = cabecalhos
-        .get("x-user-id")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| Uuid::parse_str(v).ok())
-        .ok_or(ErroHttp(ErroBusca::UsuarioInvalido))?;
-    let filtros = pedido.filtros.unwrap_or_default();
-    let limite = pedido.limite.unwrap_or(busca::LIMITE_PADRAO);
-    busca::buscar(
-        &estado,
-        usuario,
-        &filtros,
-        limite,
-        pedido.cursor.as_deref(),
-        busca::ORCAMENTO_PADRAO,
-    )
+    let span = tracing::info_span!(
+        "busca.requisicao",
+        "ops.category" = "task",
+        "otel.kind" = "server"
+    );
+    common::propagacao::span_do_pedido(&span, &cabecalhos);
+    async move {
+        let usuario = cabecalhos
+            .get("x-user-id")
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| Uuid::parse_str(v).ok())
+            .ok_or(ErroHttp(ErroBusca::UsuarioInvalido))?;
+        let filtros = pedido.filtros.unwrap_or_default();
+        let limite = pedido.limite.unwrap_or(busca::LIMITE_PADRAO);
+        busca::buscar(
+            &estado,
+            usuario,
+            &filtros,
+            limite,
+            pedido.cursor.as_deref(),
+            busca::ORCAMENTO_PADRAO,
+        )
+        .await
+        .map(Json)
+        .map_err(ErroHttp)
+    }
+    .instrument(span)
     .await
-    .map(Json)
-    .map_err(ErroHttp)
 }
 
 // Envelope de erro igual ao do common: {"error":{"code","message"}}.
@@ -70,17 +82,21 @@ impl IntoResponse for ErroHttp {
                 "usuario_invalido",
                 "usuário inválido",
             ),
-            ErroBusca::Autorizacao(detalhe) => {
-                // Falha do OpenFGA: nenhum resultado é devolvido. O detalhe vai para o log, não ao cliente.
-                tracing::error!(erro = %detalhe, "autorização indisponível; busca abortada");
+            ErroBusca::Autorizacao => {
+                // Falha do OpenFGA: nenhum resultado é devolvido. Só a categoria vai ao log.
+                tracing::error!(
+                    erro.categoria = "autorizacao",
+                    "autorização indisponível; busca abortada"
+                );
                 (
                     StatusCode::SERVICE_UNAVAILABLE,
                     "autorizacao_indisponivel",
                     "autorização indisponível; nenhum resultado foi liberado",
                 )
             }
-            ErroBusca::Banco(erro) => {
-                tracing::error!(erro = %erro, "falha de banco na busca");
+            ErroBusca::Banco => {
+                // A mensagem do banco pode trazer valores: não entra em log.
+                tracing::error!(erro.categoria = "banco", "falha de banco na busca");
                 (
                     StatusCode::INTERNAL_SERVER_ERROR,
                     "erro_interno",

@@ -61,7 +61,8 @@ Atualizado em 27/11/2026. Plano de referência: `Plano_Desenvolvimento_Case_Atla
   - [x] Telemetria sem conteúdo (verificado manualmente em traces e logs reais)
   - [x] Execução real: tarefa com busca, tarefa sem resultado, falha de dependência
   - [ ] Aceite de Renan; push feito por Renan
-- [ ] E5 a E10: não iniciadas
+- [~] E5: implementada, com provas reais no Tempo, Prometheus e `/key`; aguarda aceite de Renan
+- [ ] E6 a E10: não iniciadas
 
 ## Ambiente (medido em 27/11/2026)
 
@@ -424,4 +425,299 @@ Custo deste teste: US$ 0,00129654 (ver "Gasto da E4").
 - Verificação de isolamento por amostra: três tarefas, um dataset. Não é prova exaustiva.
 - Não há teste automático de `busca.rs` com o span corrigido (exige PostgreSQL); a correção é pelo mesmo padrão do `openfga.rs`, que tem teste.
 - O serviço `tests` agora recebe `OPENROUTER_API_KEY` e tem rede de saída, para o teste real. Os testes normais não usam nenhuma das duas.
+
+## Decisões da E5 (o que medir e guardar)
+
+- **Traces** (Tempo): uma árvore por tarefa. Spans: `agent.task` → `llm.call` → `tool.search_records` → `search.request` → `busca.requisicao` (search-api) → `busca.registros` → `authorization.phase` → `openfga.check`, além de `db.acquire`/`db.query` e `retry.wait` quando houver retentativa. Atributos só de conjunto fixo (status, operação, contagens, tokens, `ops.category`).
+- **Métricas** (Prometheus): histogramas de duração por etapa (`atlas.tarefa.duracao`, `atlas.llm.duracao`, `atlas.busca_cliente.duracao`, `atlas.busca.duracao`, `atlas.db.duracao`, `atlas.authorization.duracao`); contadores `atlas.tarefa.total`, `atlas.llm.tokens` (tipo: entrada, saída, cache, raciocínio), `atlas.llm.custo_usd` (só quando o provedor informa), `atlas.busca.candidatos` (permitido ou negado), `atlas.busca.interrompidas`, `atlas.retentativas`, `atlas.telemetry.falhas_exportacao`.
+- **Regra de cardinalidade**: nenhum rótulo recebe ID de tarefa, de usuário, de registro, pergunta, filtro ou mensagem de erro. Rótulos vêm de listas fixas no código. Histograma de cada etapa tem um rótulo de resultado no máximo.
+- **`ops.category`**: `task` para tudo que atende uma tarefa do usuário (spans, métricas `atlas.tarefa.*`); `infra` para inicialização, encerramento e sondas. Sondas não entram nas métricas de tarefa (teste `sondas_sao_infra...`).
+- **Logs**: só eventos com campos da lista permitida, e cada registro sai com `trace_id`/`span_id` do span atual pela ponte do `tracing`. Logs de erro da busca e do agente levam só a categoria (`erro.categoria`), nunca a mensagem.
+- **Privacidade**: lista de atributos permitidos por sinal (`crates/telemetry/src/permitidos.rs`). O que não está na lista é descartado pelo teste. Referência de usuário só como HMAC (já era a regra da E3/E4).
+- **Retenção** (ver README, seção E5): logs 14 dias e traces 14 dias configurados ou herdados da imagem; métricas 30 dias.
+- **Propagação**: W3C `traceparent` do agente para a busca (`common::propagacao`). Sem o cabeçalho, a busca abre trace próprio.
+
+## Verificações da E5
+
+### Testes automatizados (mudança dentro do Cargo, sem container)
+
+- `cargo fmt --all -- --check`: sem diferença após `cargo fmt`.
+- `cargo clippy --workspace --all-targets -- -D warnings`: sem avisos. Dois avisos reais foram corrigidos antes: `MutexGuard` segurado através de `.await` nos testes do agente (trocado pelo `tokio::sync::Mutex`).
+- `cargo test --workspace` (sem serviços): 31, 9, 16, 7 e 5 testes passando, nos binários de cada crate; os ignorados são os de integração.
+- `docker compose --profile test run --rm --build tests`: 1, 12 e 4 testes passando, incluindo o teste de árvore de spans da busca (`arvore_de_spans_da_busca_fica_aninhada`) e os de integração do agente.
+
+### Prova no Tempo: tarefa real
+
+Medido, não estimado. Trace de uma tarefa real (duas chamadas ao modelo, uma busca), `trace_id` `4604dcbd895fd0a6d304099f524c910e`:
+
+```
+agent.task                    [agent]      2713 ms
+  llm.call                    [agent]       904 ms   (tentativa 1)
+  tool.search_records         [agent]        24 ms
+    search.request            [agent]        24 ms
+      busca.requisicao       [search-api]    21 ms
+        busca.registros      [search-api]    21 ms
+          db.acquire          [search-api]  0,35 ms
+          db.query            [search-api]  0,81 ms
+          db.acquire          [search-api]  0,22 ms
+          db.query            [search-api]  1,45 ms
+          authorization.phase [search-api]   18 ms
+            openfga.check ... (uma por candidato)
+  llm.call                    [agent]        (tentativa 2)
+```
+
+A hierarquia confere: `busca.requisicao` é filho de `search.request` do agente (o `traceparent` atravessou o HTTP). `busca.registros` contém as fases de autorização, e cada `openfga.check` fica dentro de uma `authorization.phase`.
+
+Segunda tarefa real, `trace_id` `144d9929184aed75d83fc2e284179bf4`, resumo por etapa: `agent.task` 2926 ms; `llm.call` soma 2886 ms (2 tentativas); `search.request` 34 ms; `busca.registros` 31 ms; `authorization.phase` 24 ms; 10 `openfga.check` somando 23 ms; `db.query` somando 6,7 ms.
+
+### Prova no Tempo: tarefas com o falso (contêiner de teste)
+
+O teste `integracao_trace_ponta_a_ponta_com_modelo_falso` roda no Compose e exporta por OTLP para o LGTM. Quatro tarefas (duas em sequência, duas simultâneas) mais uma com marcadores. Cada uma ficou num trace só, com a mesma forma:
+
+| Tarefa | `trace_id` | Traces no payload | Spans `openfga.check` |
+|---|---|---|---|
+| sequencial 1 | `26792414f0b01cfc4dea3707d9242191` | 1 | 63 |
+| sequencial 2 | `cdea26fe1dabead4aa94bc54c39ff740` | 1 | 63 |
+| simultânea 1 | `6e94e4bc694f38342cfa0eb5614cd093` | 1 | 63 |
+| simultânea 2 | `908cc19a75341422fe91513a5785386f` | 1 | 63 |
+
+As duas simultâneas não misturaram spans. A contagem de 63 checks vem do dataset do teste (todos os candidatos examinados), não de um erro de agrupamento.
+
+### Privacidade: marcadores sintéticos e controle positivo
+
+Marcadores semeados em uma tarefa com o falso: `MARCA-PERGUNTA-0a9b` (na pergunta) e `MARCA-FILTRO-5c2d` e `MARCA-CRM-8e4f` (dados que passam pela busca). Um evento de controle, `MARCA-CONTROLE-6f0e`, é exportado de propósito.
+
+- Traces de tarefa (5 traces lidos, 323 spans): **0 ocorrências** de qualquer marcador de dado, em todo o texto exportado pelo Tempo.
+- Trace de controle (`1fa22e11e3493cd8b9a09dec3e472379`, encontrado por `{ span.controle = "MARCA-CONTROLE-6f0e" }`): **2 ocorrências**. Isso prova que a busca pega o texto quando ele existe, então a ausência nos traces de tarefa é um resultado válido.
+- Logs (Loki): **não verificado**. Ver "Limitações da E5".
+
+### Métricas no Prometheus
+
+Consultas em uso (ver README, seção E5). Valores medidos no momento da consulta:
+
+| Consulta | Resultado medido |
+|---|---|
+| `sum by (task_status) (atlas_tarefa_total)` | `ok` = 4 (teste) + 1 (agente) |
+| `sum by (llm_token_tipo) (atlas_llm_tokens_total)` | entrada 1506, saída 256, cache 384, raciocínio 0 (uma tarefa real) |
+| `sum(atlas_llm_custo_usd_USD_total)` | 0,00032766 (uma tarefa real, custo informado pelo provedor) |
+| `sum by (busca_decisao) (atlas_busca_candidatos_total)` | negado 349, permitido 165 (acumulado) |
+| `sum by (atlas_sinal) (atlas_telemetry_falhas_exportacao_total)` | 0 para todos os sinais |
+| média `atlas_llm_duracao_seconds` | 1,44 s (2 tentativas) |
+| média `atlas_busca_duracao_seconds` | 0,104 s (5 buscas no servidor) |
+| média `atlas_db_duracao_seconds` | 2,3 ms (28 operações) |
+| média `atlas_authorization_duracao_seconds` | 1,8 ms (252 checks) |
+
+Os valores de `atlas_tarefa_total` e de `atlas_telemetry_falhas_exportacao_total` vêm de processos diferentes (agente e teste). O processo de teste já encerrou, e consultas instantâneas no Prometheus só mostram séries de processos vivos ou recentes. A série fica armazenada, mas não aparece em consulta instantânea.
+
+### Sanidade dos contadores de falha
+
+O detector de falhas do SDK (`falhas.rs`) foi testado com exportador que recusa lotes reais (`DestinoRecusado`). No teste de integração, os quatro contadores ficaram em 0 antes e depois do shutdown, o esperado sem falha de exportação.
+
+### Retenção
+
+- Loki: `infra/lgtm/loki-config.yaml` com `retention_period: 336h` e `compactor.retention_enabled: true`. **Configuração**, não recomendação. Verificado no `/config` do contêiner: `retention_enabled` true, `retention_period` 2 semanas.
+- Prometheus: `PROMETHEUS_EXTRA_ARGS: --storage.tsdb.retention.time=30d` no `compose.yaml`. **Configuração**.
+- Tempo: `block_retention` 336h (14 dias) herdado do padrão da imagem `grafana/otel-lgtm:0.41.2`. Tentei `infra/lgtm/tempo-config.yaml` com a chave `compactor`, o Tempo 3.1.1 recusou ("field compactor not found") e o arquivo foi removido. **Herdado da imagem**, não configurado aqui.
+- Logs no Loki: ingestão verificada, leitura não (ver abaixo), então a retenção de 14 dias dos logs está configurada mas não provada com dados lidos.
+
+## Gasto da E5
+
+Autorização de Renan: chamadas reais limitadas a US$ 0,05 no total, só o necessário para ver uma tarefa real no Tempo.
+
+| Item | Custo (USD) | Como foi medido |
+|---|---|---|
+| Tarefa real 1 (`4604dc…`) | 0,00032766 | `usage.cost` da resposta do provedor |
+| Tarefa real 2 (`144d99…`) | 0,00032766 | `usage.cost` da resposta do provedor |
+| **Total da E5** | **0,00065532** | soma das duas respostas, dentro do limite de US$ 0,05 |
+
+`/key` (uso acumulado da chave): antes 0,00165138; depois da tarefa real 1, 0,00197904 (diferença 0,00032766, igual à resposta). Depois da tarefa real 2 o `/key` ainda não refletiu a segunda chamada; é a mesma defasagem vista antes.
+
+Chamadas ao modelo com o falso: nenhum custo.
+
+## Limitações da E5
+
+- **Logs: provados, com uma ressalva.** Lidos do Loki: (i) log `tarefa concluída` de uma tarefa real com o `trace_id` do Tempo e o `span_id` do próprio `agent.task`; (ii) marcador de controle presente como metadado e marcadores de dado ausentes; (iii) retenção `2w` no `/config`. Ressalva: os logs de um processo do agente que ficou vivo desde 28/11 (`service_instance_id` `1-1795908344…`, que atendeu a segunda tarefa real) **nunca chegaram** ao Loki; só o `serviço encerrando` dele chegou, no encerramento. A causa não foi identificada. Pressão de disco: não explica o caso. Com o disco em 87%, os logs novos chegam, mas os antigos não voltam; se eles foram perdidos enquanto o disco estava a 93–94%, não consigo provar; o processo de teste vivo exporta sem `shutdown` (diagnóstico: 2 linhas no Loki em 8 s). Hipótese não testada: falha do exportador no processo de longa duração, que só se manifestou em um processo antigo.
+- **TraceQL: vazia por um tempo, depois funcionou.** Na primeira rodada, a busca do controle voltou vazia cerca de uma hora depois de criado (com janela de 24 h), enquanto `GET /api/traces/<id>` funcionava. Na rodada seguinte, com a mesma janela, a busca voltou 2 e depois 3 traces. Não identifiquei a causa (lag de indexação do Tempo é a hipótese mais provável, não provada). Alternativa sempre disponível: `GET /api/traces/<trace_id>`, que nunca falhou.
+- **Sem CPU, memória, bytes ou exemplars.** Não implementados nesta etapa.
+- **Custo estimado não implementado.** Só o custo informado pelo provedor entra em `atlas.llm.custo_usd`.
+- **Métricas de processo encerrado**: consultas instantâneas não mostram séries de processos que já terminaram. Usar `query_range` para ver o histórico.
+- **Serviço `lgtm` sem volume** no Compose: os dados de Tempo, Loki e Prometheus somem ao recriar o contêiner.
+- **Disco em 94%** (`/` com 15 GB livres). Acima do limite de 91%: não houve limpeza, e a limpeza depende de confirmação de Renan.
+- **Sequencial, sem otimização**: a busca continua sequencial, como linha de base da E6.
+
+## Pendências com Renan (E5)
+
+- Aceite da E5.
+- Confirmar a limpeza de disco (94%), se quiser que eu libere espaço. Nada foi removido.
+- Decidir se a investigação do Loki entra antes da E6 ou fica registrada como pendência.
+
+## Pendências do aceite da E5 (29/11/2026)
+
+### Disco (autorizado: só os itens listados)
+
+- Antes: `/` a 94% (14 GB livres). `docker system df`: imagens 43,12 GB (10,38 GB recuperável), build cache 9,93 GB (3,81 GB recuperável), `target/` do projeto 13 GB.
+- Feito: `cargo clean` deste projeto (12,5 GiB), `docker builder prune -f` (cache de build, 3,8 GB), `docker image prune -f` (imagens sem tag).
+- Depois: `/` a 87% (30 GB livres). Não foi preciso listar os maiores diretórios.
+- Não foi usado: `docker system prune`, `docker volume prune`, `prune -a`. Nenhuma imagem, volume ou contêiner de outro projeto foi tocado.
+
+### Logs no Loki (item 2)
+
+- Hipótese 1 (disco): não confirmada. Com o disco livre, a leitura dos logs antigos continuou vazia, e os logs novos chegam sem problema.
+- Diagnóstico: um teste com processo vivo, sem `shutdown`, emitiu um log e o Loki devolveu 2 linhas em 8 s (`linhas_no_loki_sem_shutdown=2`). A exportação periódica funciona.
+- Prova lida do Loki, com janela explícita:
+  - (i) tarefa real `ee2a54c7c63fcf09c3208eb81cea75f0`: log `tarefa concluída` com esse `trace_id`; o `span_id` do log é o do `agent.task` no Tempo (decodificado de base64; o JSON do Tempo usa base64).
+  - (i) teste de erro `43206f8d19c9db2059e47a17b3b641f5`: log `tarefa não concluída` com o mesmo `trace_id`, e o trace existe no Tempo.
+  - (ii) `controle="MARCA-CONTROLE-6f0e"` como metadado: 3 registros. Os marcadores de dado (`MARCA-PERGUNTA-0a9b`, `MARCA-FILTRO-5c2d`, `MARCA-CRM-8e4f`, `MARCA-ERRO-BUSCA-1a2b`, `MARCA-ERRO-MODELO-3d7c`): 0, no corpo e nos metadados, em 1 h de logs.
+  - (iii) retenção: `retention_enabled: true`, `retention_period: 2w` no `/config`.
+- Erro de método meu, corrigido: a primeira busca de controle usava filtro de linha (`|=`), que olha só o corpo. O marcador está em metadado estruturado.
+- Não resolvido: logs de um processo de longa duração (`1-1795908344…`, no ar desde 28/11) nunca chegaram. Só o `serviço encerrando` dele chegou. O processo reiniciado exporta normalmente (`serviço iniciado` e `escutando HTTP` chegaram em 20 s). Não identifiquei a causa; não afirmo um mecanismo.
+- O log do Loki não foi ativado (`logging=false` na imagem): não consegui ler o motivo interno.
+
+### TraceQL (item 3)
+
+- Consultas validadas com janela explícita de 24 h, depois de alguns minutos:
+  - `{ name = "agent.task" }`: 20 (limite da consulta)
+  - `{ span.task.status = "ok" }`: 20
+  - `{ resource.service.name = "search-api" && name = "openfga.check" }`: 20
+  - `{ status = error }`: 3, inclusive o trace de erro `43206f8d…`
+  - `{ name = "search.request" && status = error }`: 1
+  - `{ span.controle = "MARCA-CONTROLE-6f0e" }`: 3
+- A consulta de erro foi validada com erro real: o teste `integracao_telemetria_no_compose` aponta a busca para um endereço inexistente. A tarefa falha (`status != ok`), e o trace fica com status ERROR.
+- Causa das buscas vazias antes: não confirmada. Na mesma janela, a busca do controle voltou vazia no início e funcionou depois. Alternativa sempre disponível: `GET /api/traces/<trace_id>`, que funcionou em todos os casos.
+
+### Retenção do Tempo (item 4)
+
+- O arquivo que o contêiner lê, `/otel-lgtm/tempo-config.yaml` (da imagem), não tem nenhuma chave de retenção (`grep retention|compaction` vazio).
+- A configuração efetiva (`/status/config`) mostra `block_retention: 336h0m0s` e `compacted_block_retention: 1h0m0s`.
+- Conclusão: 336 h é o padrão do Tempo 3.1.1, não configurado por nós. Nossa tentativa de fixar com `compactor` foi recusada pelo Tempo.
+
+### Validação final (item 5)
+
+- Bug encontrado e corrigido: os três testes de trace no mesmo binário chamavam `telemetry::init` mais de uma vez, e o segundo falhava com `SetGlobalDefaultError`. A suíte padrão do Compose ficou vermelha. Corrigido em `ec44609` (um único teste, uma única sessão).
+- Suíte completa do Compose no HEAD (`docker compose --profile test run --rm --build tests`), exit 0:
+  - agente: 1 passou, 0 falhas
+  - busca (search-api): 12 passaram, 0 falhas
+  - seed: 4 passaram, 0 falhas
+- `cargo fmt --all -- --check`: sem diferença.
+- `cargo clippy --workspace --all-targets -- -D warnings`: sem avisos.
+- Teste de telemetria ponta a ponta, rodada final: trace_ids `8dab5acf…` (sequencial 1), `ffa9a4b9…` (sequencial 2), `3f974564…` e `2c8f04a2…` (simultâneas), `9c4f0f0e…` (marcadores), `43206f8d…` (erro). Os cinco traces de tarefa têm 78, 78, 78, 78 e 11 spans; marcadores de dado nos traces: nenhum.
+- Observação: uma execução com `--ignored` sem `--skip real_` roda também os testes com o modelo real, que falham sem `OPENROUTER_API_KEY` no serviço `tests`. Isso é esperado; a suíte padrão não roda esses testes.
+
+### Gasto da E5 (atualizado)
+
+- Tarefas reais: 3 no total, cada uma `usage.cost` = 0,00032766. Total: **US$ 0,00098298**, dentro do limite de US$ 0,05.
+- `/key` antes: 0,00165138. Depois da primeira tarefa desta fase: 0,00197904 (confere). As outras duas ainda não aparecem no `/key`, pela mesma defasagem observada antes.
+
+### Pendências com Renan (fechadas nesta fase)
+
+- Disco: resolvido (87%). Nada além do autorizado foi removido.
+- Aceite da E5 com a ressalva dos logs do processo de longa duração (não resolvido).
+
+## Pendências registradas na aceitação da E5 (29/11/2026)
+
+- **(a) Logs de processo antigo sem explicação.** Um processo do agente que ficou no ar desde 28/11 nunca exportou os próprios logs; só o `serviço encerrando` chegou. Causa não identificada. Em processos novos, a checagem da E6 (abaixo) fechou: 65 de 65 tarefas com 1 log no Loki.
+- **(b) Busca TraceQL com defasagem.** Na E5, a busca do controle voltou vazia cerca de uma hora depois de criada, e depois funcionou com a mesma janela. Causa não identificada. Na E6, o GET por `trace_id` foi a via usada para todos os traces.
+
+## E6: linha de base (29/11/2026)
+
+### Ponto de partida congelado
+
+- SHA: **`62d2496`** (`chore(e6): conjunto de carga fixo e driver de concorrência`). A partir daqui, nenhum código do agente, da busca, de configuração ou do dataset foi alterado. O commit só adiciona `carga/`.
+- Imagem `case-atlas:local` reconstruída a partir desse SHA; agente e busca recriados como processos novos.
+- Scripts de análise (`carga/etapas.py`, `tabela.py`, `promql.py`, `arvore.py`) foram escritos depois do SHA, para processar os dados. Não tocam no código medido.
+
+### Carga (definida antes de rodar)
+
+- `carga/conjuntos.json`: 25 tarefas da linha de base, 5 do piloto, 10 da checagem de logs. Perguntas fixas, em português, sintéticas.
+- Mistura da linha de base: 6 estreitas, 7 amplas, 5 sem resultado, 7 com várias páginas. É a intenção; o tipo medido está nas tabelas (candidatos e páginas por tarefa).
+- Usuários: 5 equipes e 10 posições, pelo índice da tarefa. O mesmo mapeamento nos dois níveis.
+- Driver `carga/carga.py`: biblioteca padrão, concorrência configurável. Grava só métricas: tempos, status, `trace_id`, contagens e uso informado. Não grava pergunta nem resposta.
+
+### Checagem de logs (antes de medir)
+
+- Referência no início: coletor aceitou 118 registros; Loki recebeu 118.
+- Checagem de completude (10 tarefas, concorrência 5, processos novos): 10 de 10 traces com 1 log no Loki e trace no Tempo. Contadores andaram 10 (128 − 118).
+- **Desvio declarado:** essa checagem rodou no agente real (OpenRouter), não no falso, porque o agente de produção não aceita endpoint de modelo falso sem alterar código. Custo: US$ 0,01315 para 10 tarefas.
+- Fim da E6: coletor aceitou 183, enviou 183, falhas de exportação 0, Loki recebeu 183. Diferença de 65 = 65 tarefas da E6. **65 de 65 traces com exatamente 1 log no Loki.**
+- "Emitidos" é o esperado por construção (1 log terminal por tarefa), não um contador independente dentro do processo. Essa limitação fica registrada.
+
+### Piloto (fora da estatística)
+
+- 5 tarefas, concorrência 1, todas `ok`, sem 429 nem erro do provedor. Custo US$ 0,00288687.
+- Projeção com esse custo: linha de base ~US$ 0,04, abaixo do teto de US$ 0,15. Prosseguiu.
+
+### Resultados da linha de base (todos `ok`, n = 25 por nível, sem retentativa)
+
+Data e hora (UTC): completude 14:39:17 a 14:39:34; piloto 14:40:17 a 14:40:34; concorrência 1 de 14:40:41 a 14:42:16; concorrência 5 de 14:42:17 a 14:42:39. Problemas do provedor durante a rodada: nenhum observado (zero 429, zero erro HTTP).
+
+Tabela por etapa (dados brutos; p95 indicativo com n=25). Fração = soma da etapa / soma do total:
+
+Concorrência 1:
+
+| Etapa | p50 (ms) | p95 (ms) | máx (ms) | fração |
+|---|---|---|---|---|
+| llm (llm.call) | 3420,5 | 7430,1 | 7931,1 | 93,0% |
+| busca (tool.search_records) | 112,8 | 1253,4 | 2479,5 | 7,0% |
+| autorização (authorization.phase) | 107,1 | 1224,9 | 2379,8 | 6,6% |
+| openfga.check | 105,6 | 1207,2 | 2345,9 | 6,5% |
+| banco (db.*) | 4,2 | 25,6 | 93,1 | 0,3% |
+| retry.wait | 0 | 0 | 0 | 0% |
+| resto da tarefa | 0,5 | 1,7 | 2,0 | 0,0% |
+| total (agent.task) | 3582,2 | 8486,8 | 9166,6 | 100% |
+
+Concorrência 5:
+
+| Etapa | p50 (ms) | p95 (ms) | máx (ms) | fração |
+|---|---|---|---|---|
+| llm (llm.call) | 3422,7 | 7316,6 | 8238,7 | 93,9% |
+| busca (tool.search_records) | 122,9 | 589,9 | 2309,9 | 6,1% |
+| autorização (authorization.phase) | 118,5 | 573,8 | 2210,4 | 5,7% |
+| openfga.check | 116,8 | 566,2 | 2178,8 | 5,6% |
+| banco (db.*) | 4,0 | 20,9 | 91,8 | 0,3% |
+| retry.wait | 0 | 0 | 0 | 0% |
+| resto da tarefa | 0,4 | 1,4 | 2,0 | 0,0% |
+| total (agent.task) | 3580,3 | 8090,5 | 8830,0 | 100% |
+
+Duração do cliente (s), p50 / p95 / máx: concorrência 1 = 3,59 / 8,49 / 9,17; concorrência 5 = 3,58 / 8,09 / 8,83. Candidatos examinados por tarefa, p50 / máx: 65 / 1404 (nos dois níveis). Páginas de busca, p50 / máx: 1 / 4. Chamadas ao modelo: 2 por tarefa comum, 5 e 6 nas com várias páginas.
+
+Dois traces representativos por nível (árvores completas em `evidence/e6/<rodada>/arvore-*.txt`):
+- Concorrência 1, típico: `abff23cb23687781001fcfd0b49ae5bc` (estreita, 3582 ms, 74 candidatos, 1 página).
+- Concorrência 1, mais lento: `290ab4d2f99ed9b328c0c3dbd1db0220` (várias páginas, 9167 ms, 1404 candidatos, 4 páginas).
+- Concorrência 5, típico: `01052a844c09c94bfce62581b9db7d05` (várias páginas, 3580 ms, 61 candidatos, 1 página).
+- Concorrência 5, mais lento: `74ce543fa08330c3fdb396ca1cf5fdd9` (várias páginas, 8830 ms, 311 candidatos, 4 páginas).
+
+Conferência PromQL (bloco da linha de base, por diferença de contadores cumulativos): 54 tarefas `ok`, latência média de tarefa 3,73 s, de llm 1,45 s, de busca vista pelo cliente 0,17 s, de autorização 0,0017 s, de banco 0,0010 s; custo informado US$ 0,039342. Limitação: o exportador envia a cada 60 s e as duas rodadas estão próximas, então o bloco não fecha exatamente com as 50 tarefas da linha de base (54 = 50 + 4 do piloto exportadas depois do início, provável, não verificado). A tabela por etapa usa os traces.
+
+Observações brutas (sem interpretação, para a E7): candidatos examinados por tarefa chegam a 1404, acima do orçamento de 500 por busca; por isso parece ser o total das várias chamadas de busca na mesma tarefa. Não medido separadamente: buscas interrompidas e retentativas (zero nos dois níveis).
+
+### Custo e conferência do /key
+
+- Custo informado, tarefas da E6: piloto 0,00288687; completude 0,01315341; linha de base concorrência 1 0,02644005; concorrência 5 0,01034313. **Total E6: US$ 0,05282346** (65 tarefas). Teto de US$ 0,15: dentro.
+- Conferência: último `/key` conhecido 0,00197904 (lido após a primeira tarefa real da E5). Desde então, as duas tarefas reais da E5 (0,00065532) e as 65 da E6. Esperado: 0,00197904 + 0,00065532 + 0,05282346 = **0,05545782**. `/key` lido agora: **0,05545782**. Diferença: 0. A conta assume que não houve outra chamada real entre essas leituras, o que os registros confirmam.
+- Limite da chave: US$ 3.
+
+### Limitações da E6
+
+- Só 25 tarefas por nível: p95 indicativo, como pedido.
+- Checagem de completude com o modelo real, não o falso (desvio declarado acima).
+- Emitidos por processo não foi contado de forma independente (ver acima).
+- PromQL não isola as rodadas próximas (exportador de 60 s).
+- Mistura: o tipo é a intenção; o tipo medido está nos candidatos e nas páginas.
+- Sem medição de CPU, memória, bytes; sem exemplars.
+- Logs de processo antigo (pendência a) não resolvidos.
+- Busca TraceQL: consultas usadas por ID; a pendência (b) não foi reproduzida nesta rodada.
+
+### Arquivos de evidência (`evidence/e6/`)
+
+- `<rodada>/tarefas.jsonl`, `resumo.json`: resultado por tarefa, sem pergunta nem resposta.
+- `<rodada>/etapas.jsonl`, `tabela.md`, `traces/*.json`, `arvore-*.txt`: linha de base.
+- `promql-bloco.json`: conferência PromQL.
+- `trace_ids.tsv`: 65 trace_ids (piloto, completude, linha de base).
+- Varredura: nenhuma pergunta, nenhum e-mail de usuário sintético. Os UUIDs que aparecem são `task.id`, um identificador novo por tarefa.
+
+### Pendências com Renan (E6)
+
+- Aceite da linha de base.
+- Decidir se o desvio (checagem de completude com o modelo real) é aceito, ou se a checagem deve ser refeita com um endpoint falso, o que exige mudança de código.
+- Decidir a investigação da pendência (a) antes da E7.
 

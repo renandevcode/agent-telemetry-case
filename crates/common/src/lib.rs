@@ -3,6 +3,7 @@
 pub mod config;
 pub mod error;
 pub mod openfga;
+pub mod propagacao;
 
 use std::net::SocketAddr;
 use std::sync::OnceLock;
@@ -152,5 +153,55 @@ mod tests {
         assert_eq!(status, StatusCode::NOT_FOUND);
         assert_eq!(body["error"]["code"], "not_found");
         assert!(body["error"]["message"].is_string());
+    }
+}
+
+#[cfg(test)]
+mod testes_sondas {
+    use super::*;
+    use axum::body::Body;
+    use axum::http::Request;
+    use tower::ServiceExt;
+
+    // Sondas de saúde são infraestrutura: o span leva `ops.category=infra` e a métrica de
+    // sondas também. Nenhuma métrica de tarefa pode vir de uma sonda.
+    #[tokio::test]
+    async fn sondas_sao_infra_e_nao_entram_em_metricas_de_tarefa() {
+        let (captura, _guarda) = telemetry::captura::Captura::iniciar();
+        let app = router();
+        for caminho in ["/health", "/ready"] {
+            let resposta = app
+                .clone()
+                .oneshot(Request::get(caminho).body(Body::empty()).expect("pedido"))
+                .await
+                .expect("resposta");
+            assert_eq!(resposta.status(), 200, "{caminho}");
+        }
+
+        let spans = captura.spans.get_finished_spans().expect("spans");
+        let sondas: Vec<_> = spans.iter().filter(|s| s.name == "ops.probe").collect();
+        assert_eq!(sondas.len(), 2, "um span por sonda");
+        for sonda in &sondas {
+            let categoria = sonda
+                .attributes
+                .iter()
+                .find(|kv| kv.key.as_str() == "ops.category")
+                .map(|kv| kv.value.to_string());
+            assert_eq!(categoria.as_deref(), Some("infra"));
+        }
+
+        let metricas = captura.atributos_de_metricas();
+        assert!(
+            metricas
+                .iter()
+                .any(|(n, k, v)| n == "atlas.ops.probes" && k == "ops.category" && v == "infra"),
+            "contador de sondas com ops.category=infra"
+        );
+        assert!(
+            !metricas
+                .iter()
+                .any(|(n, _, _)| n.starts_with("atlas.tarefa")),
+            "sondas não geram métrica de tarefa"
+        );
     }
 }

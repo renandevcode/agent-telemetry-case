@@ -206,9 +206,13 @@ pub async fn buscar(
     usuario: Uuid,
     corpo: &Value,
 ) -> Result<Value, ErroBusca> {
+    // `traceparent` do span atual (search.request): a busca cria o próprio span como filho dele.
+    let mut cabecalhos = reqwest::header::HeaderMap::new();
+    common::propagacao::injetar_contexto_atual(&mut cabecalhos);
     let envio = http
         .post(format!("{}/records/search", config.search_url))
         .header("x-user-id", usuario.to_string())
+        .headers(cabecalhos)
         .timeout(config.timeout_busca)
         .json(corpo)
         .send()

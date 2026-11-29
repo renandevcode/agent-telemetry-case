@@ -284,7 +284,7 @@ async fn falha_do_openfga_nao_libera_registros() {
     let u = usuario(&pool, 0, 0).await;
     let resultado = busca::buscar(&estado, u, &Filtros::default(), 10, None, 100).await;
     assert!(
-        matches!(resultado, Err(ErroBusca::Autorizacao(_))),
+        matches!(resultado, Err(ErroBusca::Autorizacao)),
         "falha de autorização deve abortar"
     );
 }
@@ -358,4 +358,77 @@ async fn http_data_impossivel_e_nul_devolvem_400() {
         post_busca(estado, Some(&u), nul).await,
         axum::http::StatusCode::BAD_REQUEST
     );
+}
+
+// Árvore de spans da busca com PostgreSQL e OpenFGA reais. Prova automática de que os spans
+// ficam aninhados e não vazam entre etapas: busca.registros é pai de db.acquire, db.query e
+// authorization.phase; cada openfga.check está dentro da fase do seu lote.
+#[tokio::test]
+#[ignore = "integração: requer PostgreSQL e OpenFGA com a carga do seed"]
+async fn arvore_de_spans_da_busca_fica_aninhada() {
+    use opentelemetry_sdk::trace::SpanData;
+
+    let (captura, _guarda) = telemetry::captura::Captura::iniciar();
+    let (estado, pool) = ambiente().await;
+    let u = usuario(&pool, 0, 0).await;
+    busca::buscar(
+        &estado,
+        u,
+        &Filtros::default(),
+        5,
+        None,
+        busca::ORCAMENTO_PADRAO,
+    )
+    .await
+    .expect("busca");
+
+    let spans = captura.spans.get_finished_spans().expect("spans");
+    let raiz = spans
+        .iter()
+        .find(|s| s.name == "busca.registros")
+        .expect("um span busca.registros");
+    let filhos = |pai: &SpanData, nome: &str| -> Vec<SpanData> {
+        spans
+            .iter()
+            .filter(|s| s.parent_span_id == pai.span_context.span_id() && s.name == nome)
+            .cloned()
+            .collect()
+    };
+    assert!(
+        !filhos(raiz, "db.acquire").is_empty(),
+        "conexão dentro da busca"
+    );
+    assert!(
+        filhos(raiz, "db.query").iter().any(|s| s
+            .attributes
+            .iter()
+            .any(|kv| kv.value.as_str() == "usuario_existe")),
+        "consulta de usuário dentro da busca"
+    );
+
+    let fases = filhos(raiz, "authorization.phase");
+    assert!(!fases.is_empty(), "ao menos uma fase de autorização");
+    let checks: Vec<&SpanData> = spans.iter().filter(|s| s.name == "openfga.check").collect();
+    assert!(!checks.is_empty(), "checks do OpenFGA gerados");
+    for check in &checks {
+        assert!(
+            fases
+                .iter()
+                .any(|f| f.span_context.span_id() == check.parent_span_id),
+            "cada check está dentro de uma fase de autorização"
+        );
+        assert_eq!(
+            check.span_context.trace_id(),
+            raiz.span_context.trace_id(),
+            "check no mesmo trace da busca"
+        );
+    }
+    // Um check por candidato examinado (o plano pede a contagem de checks).
+    let examinados: u64 = raiz
+        .attributes
+        .iter()
+        .find(|kv| kv.key.as_str() == "busca.examinados")
+        .and_then(|kv| kv.value.as_str().parse().ok())
+        .expect("busca.examinados registrado");
+    assert_eq!(checks.len() as u64, examinados);
 }

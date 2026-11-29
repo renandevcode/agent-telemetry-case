@@ -38,10 +38,16 @@ async fn criar_tarefa(
     corpo: Result<Json<Pedido>, JsonRejection>,
 ) -> Response {
     let task_id = Uuid::new_v4();
+    // Os campos vazios são preenchidos por `agente::executar` ao fim da tarefa.
     let span = tracing::info_span!(
         "agent.task",
         "ops.category" = "task",
-        "task.id" = %task_id
+        "task.id" = %task_id,
+        "task.status" = tracing::field::Empty,
+        "task.llm_calls" = tracing::field::Empty,
+        "task.search_calls" = tracing::field::Empty,
+        "task.retries" = tracing::field::Empty,
+        "otel.status_code" = tracing::field::Empty
     );
     // Lido antes de entrar no span instrumentado: o contexto OpenTelemetry já existe aqui.
     let trace_id = trace_id_do(&span);
