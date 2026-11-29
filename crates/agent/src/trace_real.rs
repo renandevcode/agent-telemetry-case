@@ -95,3 +95,65 @@ async fn integracao_trace_ponta_a_ponta_com_modelo_falso() {
     }
     tokio::time::sleep(Duration::from_millis(100)).await;
 }
+
+// Diagnóstico: um log emitido por um processo que ainda não encerrou chega ao Loki sem
+// `shutdown`? Consulta o Loki antes de sair. Só roda sob demanda.
+#[tokio::test]
+#[ignore = "diagnóstico de logs: exige LGTM do Compose (serviço tests)"]
+async fn diagnostico_log_sem_shutdown_chega_ao_loki() {
+    let _telemetria = telemetry::init("sonda-sem-shutdown").expect("telemetria");
+    tracing::info!(marca = "MARCA-SONDA-SEM-SHUTDOWN", "log sem shutdown");
+    tokio::time::sleep(Duration::from_secs(8)).await;
+
+    let agora = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("relógio")
+        .as_nanos();
+    let inicio = agora - 3_600_000_000_000;
+    // Consulta já codificada na URL (sem o recurso `query` do reqwest, que não está ligado).
+    // `{service_name="sonda-sem-shutdown"}` codificado; início e fim são só dígitos.
+    let url = format!(
+        "http://lgtm:3100/loki/api/v1/query_range?query=%7Bservice_name%3D%22sonda-sem-shutdown%22%7D&start={inicio}&end={agora}&limit=10"
+    );
+    let resposta = reqwest::Client::new()
+        .get(url)
+        .send()
+        .await
+        .expect("Loki")
+        .json::<serde_json::Value>()
+        .await
+        .expect("JSON do Loki");
+    let linhas: usize = resposta["data"]["result"]
+        .as_array()
+        .map(|streams| {
+            streams
+                .iter()
+                .map(|s| s["values"].as_array().map_or(0, Vec::len))
+                .sum()
+        })
+        .unwrap_or(0);
+    println!("linhas_no_loki_sem_shutdown={linhas}");
+}
+
+// Erro real e barato: a busca aponta para um endereço que não existe. A tarefa falha e o
+// trace registra o erro. Serve para provar que consultas por status=error encontram algo.
+#[tokio::test]
+#[ignore = "integração de telemetria: exige LGTM do Compose (serviço tests)"]
+async fn integracao_trace_com_busca_parada() {
+    let telemetria = telemetry::init("agent").expect("telemetria");
+    let url_banco = std::env::var("DATABASE_URL").expect("DATABASE_URL");
+    let pool = sqlx::PgPool::connect(&url_banco).await.expect("PostgreSQL");
+    let usuario = usuario_do_seed(&pool, "usuario.t01.u01@example.invalid").await;
+    let modelo = sobe_modelo_falso().await;
+    let estado = Estado {
+        http: reqwest::Client::new(),
+        config: config_de_teste(
+            &format!("{modelo}/api/v1"),
+            "http://busca-inexistente.invalid:9",
+        ),
+    };
+    let (exec, trace) = tarefa(&estado, usuario, "TODOS busca parada").await;
+    assert_ne!(exec.status, Status::Ok);
+    println!("trace_id_erro={trace}");
+    telemetria.shutdown();
+}
