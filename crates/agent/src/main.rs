@@ -5,13 +5,18 @@ mod agente;
 mod config;
 mod ferramenta;
 mod http;
+mod metricas;
 mod openrouter;
 mod rede;
 
 #[cfg(test)]
 mod isolamento;
 #[cfg(test)]
+mod telemetria;
+#[cfg(test)]
 mod testes;
+#[cfg(test)]
+mod trace_real;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {

@@ -4,12 +4,15 @@
 // Dinheiro e tempo são contados aqui: cada tentativa ao modelo e cada busca conta, mesmo
 // as que falham, porque podem ter custado. Os limites vêm de `Config`.
 
+use std::time::Instant;
+
 use serde_json::{Value, json};
 use tracing::Instrument;
 use uuid::Uuid;
 
 use crate::config::{self, Config};
 use crate::ferramenta::{self, Argumentos, ErroBusca};
+use crate::metricas;
 use crate::openrouter::{self, ErroModelo, RespostaModelo, Totais};
 use crate::rede;
 
@@ -106,6 +109,7 @@ enum Fim {
 pub async fn executar(estado: &Estado, usuario: Uuid, pergunta: &str) -> Execucao {
     let mut contagem = Contagem::nova();
     let limite = estado.config.timeout_total;
+    let inicio = Instant::now();
     let fim =
         match tokio::time::timeout(limite, rodar(estado, usuario, pergunta, &mut contagem)).await {
             Ok(fim) => fim,
@@ -120,6 +124,18 @@ pub async fn executar(estado: &Estado, usuario: Uuid, pergunta: &str) -> Execuca
         Fim::Usuario => (Status::UsuarioInvalido, None, None),
         Fim::Tempo => (Status::TimeoutTotal, None, None),
     };
+    // O span da tarefa (criado em http.rs) leva o resultado e as contagens. Dependência
+    // indisponível e timeout são erro operacional; limite e argumento inválido não são.
+    let span_tarefa = tracing::Span::current();
+    span_tarefa.record("task.status", status.codigo());
+    span_tarefa.record("task.llm_calls", contagem.chamadas_modelo);
+    span_tarefa.record("task.search_calls", contagem.buscas);
+    span_tarefa.record("task.retries", contagem.retentativas);
+    if matches!(status, Status::FalhaDependencia | Status::TimeoutTotal) {
+        span_tarefa.record("otel.status_code", "ERROR");
+    }
+    metricas::tarefa(status.codigo(), inicio.elapsed());
+
     // Log de conclusão: estado e contagens, nunca pergunta, resposta ou conteúdo do CRM.
     if status == Status::Ok {
         tracing::info!(
@@ -211,14 +227,23 @@ async fn chamar_modelo(
             "llm.tokens_cache" = tracing::field::Empty,
             "llm.tokens_raciocinio" = tracing::field::Empty,
             "llm.custo" = tracing::field::Empty,
-            "llm.generation_id" = tracing::field::Empty
+            "llm.generation_id" = tracing::field::Empty,
+            "otel.status_code" = tracing::field::Empty
         );
+        let inicio = Instant::now();
         let resultado = openrouter::chamar(&estado.http, &estado.config, corpo)
             .instrument(span.clone())
             .await;
+        let duracao = inicio.elapsed();
         match resultado {
             Ok(resposta) => {
                 span.record("llm.outcome", "ok");
+                metricas::llm("ok", duracao);
+                metricas::tokens("entrada", resposta.uso.tokens_entrada);
+                metricas::tokens("saida", resposta.uso.tokens_saida);
+                metricas::tokens("cache", resposta.uso.tokens_cache);
+                metricas::tokens("raciocinio", resposta.uso.tokens_raciocinio);
+                metricas::custo(resposta.uso.custo);
                 span.record(
                     "llm.generation_id",
                     resposta.id.as_deref().unwrap_or("indisponível"),
@@ -248,10 +273,14 @@ async fn chamar_modelo(
             }
             Err(ErroModelo::Permanente(motivo)) => {
                 span.record("llm.outcome", "erro_permanente");
+                span.record("otel.status_code", "ERROR");
+                metricas::llm("erro_permanente", duracao);
                 return Err(Fim::Dependencia(motivo));
             }
             Err(ErroModelo::Transitorio(motivo)) => {
                 span.record("llm.outcome", "erro_transitorio");
+                span.record("otel.status_code", "ERROR");
+                metricas::llm("erro_transitorio", duracao);
                 if retentativas >= estado.config.retentativas {
                     return Err(Fim::Dependencia(motivo));
                 }
@@ -275,26 +304,36 @@ async fn buscar_com_retentativas(
         let span = tracing::info_span!(
             "search.request",
             "search.attempt" = retentativas + 1,
-            "search.outcome" = tracing::field::Empty
+            "search.outcome" = tracing::field::Empty,
+            "otel.status_code" = tracing::field::Empty
         );
+        let inicio = Instant::now();
         let resultado = ferramenta::buscar(&estado.http, &estado.config, usuario, corpo)
             .instrument(span.clone())
             .await;
+        let duracao = inicio.elapsed();
         match resultado {
             Ok(valor) => {
                 span.record("search.outcome", "ok");
+                metricas::busca("ok", duracao);
                 return Ok(valor);
             }
+            // Negar acesso não é erro operacional: a busca respondeu como deveria.
             Err(ErroBusca::UsuarioInvalido) => {
                 span.record("search.outcome", "usuario_invalido");
+                metricas::busca("usuario_invalido", duracao);
                 return Err(Fim::Usuario);
             }
             Err(ErroBusca::Permanente(motivo)) => {
                 span.record("search.outcome", "erro_permanente");
+                span.record("otel.status_code", "ERROR");
+                metricas::busca("erro_permanente", duracao);
                 return Err(Fim::Dependencia(motivo));
             }
             Err(ErroBusca::Transitorio(motivo)) => {
                 span.record("search.outcome", "erro_transitorio");
+                span.record("otel.status_code", "ERROR");
+                metricas::busca("erro_transitorio", duracao);
                 if retentativas >= estado.config.retentativas {
                     return Err(Fim::Dependencia(motivo));
                 }
@@ -308,6 +347,7 @@ async fn buscar_com_retentativas(
 
 // Espera entre retentativas, em span próprio, com o atraso registrado.
 async fn esperar(estado: &Estado, numero: u64, alvo: &'static str, motivo: &str) {
+    metricas::retentativa(alvo);
     let atraso = rede::espera_da_retentativa(estado.config.espera_base, numero);
     let span = tracing::info_span!(
         "retry.wait",

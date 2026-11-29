@@ -20,7 +20,17 @@ use crate::config::{self, config_de_teste};
 
 const USUARIO_SEM_CRM: Uuid = Uuid::nil();
 
-fn usuario() -> Uuid {
+// Os testes que leem métricas somam diferenças do processo inteiro: rodam um de cada vez.
+// Mutex assíncrono: o guard atravessa `.await` nos testes, o que um `std::sync::Mutex` não aceita.
+pub(crate) async fn trava() -> tokio::sync::MutexGuard<'static, ()> {
+    static TRAVA: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+    TRAVA.lock().await
+}
+
+// Traceparent recebido pela busca falsa, em ordem. Permite provar a propagação de contexto.
+pub(crate) static TRACEPARENTS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+pub(crate) fn usuario() -> Uuid {
     Uuid::from_u128(7)
 }
 
@@ -103,6 +113,10 @@ async fn modelo_falso(Json(corpo): Json<Value>) -> Response {
     if ultima["role"] == "tool" && !ids_conferem(&mensagens) {
         return (StatusCode::BAD_REQUEST, "tool_call_id não confere").into_response();
     }
+    // Corpo de erro com marcador: não pode sair em log, trace nem métrica.
+    if pergunta.contains("ERRO400") {
+        return (StatusCode::BAD_REQUEST, "corpo com MARCA-ERRO-MODELO-3d7c").into_response();
+    }
     let usa_uso = !pergunta.contains("SEMUSO");
     let n = mensagens.iter().filter(|m| m["role"] == "tool").count();
     let id_base = format!("call_{n}");
@@ -127,6 +141,13 @@ async fn modelo_falso(Json(corpo): Json<Value>) -> Response {
             "resposta final"
         };
         json!({"role": "assistant", "content": texto})
+    } else if pergunta.contains("MARCADOR") {
+        json!({"role": "assistant", "content": null, "tool_calls": [chamada(&id_base, json!({"texto": "MARCA-FILTRO-5c2d"}))]})
+    } else if pergunta.contains("TODOS") {
+        // Sem filtros: a busca examina candidatos de verdade, então a árvore de spans tem checks.
+        json!({"role": "assistant", "content": null, "tool_calls": [chamada(&id_base, json!({}))]})
+    } else if pergunta.contains("ERRO500") {
+        json!({"role": "assistant", "content": null, "tool_calls": [chamada(&id_base, json!({"texto": "ERRO500-5c2d"}))]})
     } else if pergunta.contains("SEMRESULTADO") {
         json!({"role": "assistant", "content": null, "tool_calls": [chamada(&id_base, json!({"texto": "zzz_inexistente"}))]})
     } else if pergunta.contains("MULTI") {
@@ -142,19 +163,39 @@ async fn modelo_falso(Json(corpo): Json<Value>) -> Response {
 
 // Busca falsa: o usuário nil não existe no CRM (403); "zzz_inexistente" não traz registros.
 async fn busca_falsa(cabecalhos: HeaderMap, Json(corpo): Json<Value>) -> Response {
+    if let Some(tp) = cabecalhos.get("traceparent").and_then(|v| v.to_str().ok()) {
+        TRACEPARENTS
+            .lock()
+            .unwrap_or_else(|erro| erro.into_inner())
+            .push(tp.to_string());
+    }
+    let texto = corpo["filtros"]["texto"].as_str().unwrap_or("").to_string();
+    if texto.contains("ERRO500") {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "corpo com MARCA-ERRO-BUSCA-1a2b",
+        )
+            .into_response();
+    }
     let Some(valor) = cabecalhos.get("x-user-id").and_then(|v| v.to_str().ok()) else {
         return StatusCode::FORBIDDEN.into_response();
     };
     if valor == USUARIO_SEM_CRM.to_string() {
         return StatusCode::FORBIDDEN.into_response();
     }
-    let registros = if corpo["filtros"]["texto"] == "zzz_inexistente" {
+    let registros = if texto == "zzz_inexistente" {
         json!([])
+    } else if texto.contains("MARCA-FILTRO") {
+        json!([{"id": "00000000-0000-0000-0000-000000000002", "titulo": "MARCA-CRM-8e4f", "descricao": "MARCA-CRM-8e4f", "status": "open"}])
     } else {
         json!([{"id": "00000000-0000-0000-0000-000000000001", "titulo": "Registro de teste", "status": "open"}])
     };
     Json(json!({"registros": registros, "proximo_cursor": null, "interrompido_por_orcamento": false}))
         .into_response()
+}
+
+pub(crate) async fn sobe_modelo_falso() -> String {
+    sobe(app_modelo()).await
 }
 
 fn app_modelo() -> Router {
@@ -166,7 +207,10 @@ fn app_busca() -> Router {
 }
 
 // Estado de teste apontando para o falso do modelo e para a busca (ou uma porta fechada).
-async fn estado_com(busca: &str, ajustar: impl FnOnce(&mut crate::config::Config)) -> Estado {
+pub(crate) async fn estado_com(
+    busca: &str,
+    ajustar: impl FnOnce(&mut crate::config::Config),
+) -> Estado {
     let modelo = sobe(app_modelo()).await;
     let mut config = config_de_teste(&format!("{modelo}/api/v1"), busca);
     ajustar(&mut config);
@@ -176,12 +220,13 @@ async fn estado_com(busca: &str, ajustar: impl FnOnce(&mut crate::config::Config
     }
 }
 
-async fn busca_no_falso() -> String {
+pub(crate) async fn busca_no_falso() -> String {
     sobe(app_busca()).await
 }
 
 #[tokio::test]
 async fn tarefa_com_busca_devolve_a_resposta_final() {
+    let _trava = trava().await;
     let busca = busca_no_falso().await;
     let estado = estado_com(&busca, |_| {}).await;
     let exec = agente::executar(&estado, usuario(), "Quais propostas estão abertas?").await;
@@ -195,6 +240,7 @@ async fn tarefa_com_busca_devolve_a_resposta_final() {
 
 #[tokio::test]
 async fn argumento_invalido_volta_uma_vez_e_a_segunda_encerra() {
+    let _trava = trava().await;
     let busca = busca_no_falso().await;
     let estado = estado_com(&busca, |_| {}).await;
     let exec = agente::executar(&estado, usuario(), "INVALIDO").await;
@@ -208,6 +254,7 @@ async fn argumento_invalido_volta_uma_vez_e_a_segunda_encerra() {
 
 #[tokio::test]
 async fn limite_de_chamadas_encerra_a_tarefa() {
+    let _trava = trava().await;
     let busca = busca_no_falso().await;
     let estado = estado_com(&busca, |_| {}).await;
     let exec = agente::executar(&estado, usuario(), "LIMITE").await;
@@ -222,6 +269,7 @@ async fn limite_de_chamadas_encerra_a_tarefa() {
 
 #[tokio::test]
 async fn multiplas_tool_calls_recebem_seus_resultados() {
+    let _trava = trava().await;
     let busca = busca_no_falso().await;
     let estado = estado_com(&busca, |_| {}).await;
     // O falso confere os tool_call_id: se algum resultado faltar ou não bater, a tarefa falha.
@@ -232,6 +280,7 @@ async fn multiplas_tool_calls_recebem_seus_resultados() {
 
 #[tokio::test]
 async fn tarefa_sem_resultado_e_respondida_sem_inventar() {
+    let _trava = trava().await;
     let busca = busca_no_falso().await;
     let estado = estado_com(&busca, |_| {}).await;
     let exec = agente::executar(&estado, usuario(), "SEMRESULTADO").await;
@@ -242,6 +291,7 @@ async fn tarefa_sem_resultado_e_respondida_sem_inventar() {
 
 #[tokio::test]
 async fn falha_do_modelo_depois_das_retentativas() {
+    let _trava = trava().await;
     let busca = busca_no_falso().await;
     let estado = estado_com(&busca, |_| {}).await;
     let exec = agente::executar(&estado, usuario(), "TRANSITORIO").await;
@@ -254,6 +304,7 @@ async fn falha_do_modelo_depois_das_retentativas() {
 
 #[tokio::test]
 async fn falha_da_busca_encerra_sem_resposta() {
+    let _trava = trava().await;
     // Porta fechada: a conexão é recusada em toda tentativa.
     let estado = estado_com("http://127.0.0.1:9", |_| {}).await;
     let exec = agente::executar(&estado, usuario(), "PADRAO").await;
@@ -265,6 +316,7 @@ async fn falha_da_busca_encerra_sem_resposta() {
 
 #[tokio::test]
 async fn usuario_sem_crm_e_recusado_pela_busca() {
+    let _trava = trava().await;
     let busca = busca_no_falso().await;
     let estado = estado_com(&busca, |_| {}).await;
     let exec = agente::executar(&estado, USUARIO_SEM_CRM, "PADRAO").await;
@@ -273,6 +325,7 @@ async fn usuario_sem_crm_e_recusado_pela_busca() {
 
 #[tokio::test]
 async fn tempo_total_encerra_a_tarefa() {
+    let _trava = trava().await;
     let busca = busca_no_falso().await;
     let estado = estado_com(&busca, |c| c.timeout_total = Duration::from_secs(1)).await;
     let exec = agente::executar(&estado, usuario(), "LENTO").await;
@@ -285,6 +338,7 @@ async fn tempo_total_encerra_a_tarefa() {
 
 #[tokio::test]
 async fn uso_ausente_fica_indisponivel_e_nao_zero() {
+    let _trava = trava().await;
     let busca = busca_no_falso().await;
     let estado = estado_com(&busca, |_| {}).await;
     let exec = agente::executar(&estado, usuario(), "SEMUSO").await;
