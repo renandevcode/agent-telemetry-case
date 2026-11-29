@@ -613,3 +613,111 @@ Chamadas ao modelo com o falso: nenhum custo.
 - Disco: resolvido (87%). Nada além do autorizado foi removido.
 - Aceite da E5 com a ressalva dos logs do processo de longa duração (não resolvido).
 
+## Pendências registradas na aceitação da E5 (29/11/2026)
+
+- **(a) Logs de processo antigo sem explicação.** Um processo do agente que ficou no ar desde 28/11 nunca exportou os próprios logs; só o `serviço encerrando` chegou. Causa não identificada. Em processos novos, a checagem da E6 (abaixo) fechou: 65 de 65 tarefas com 1 log no Loki.
+- **(b) Busca TraceQL com defasagem.** Na E5, a busca do controle voltou vazia cerca de uma hora depois de criada, e depois funcionou com a mesma janela. Causa não identificada. Na E6, o GET por `trace_id` foi a via usada para todos os traces.
+
+## E6: linha de base (29/11/2026)
+
+### Ponto de partida congelado
+
+- SHA: **`62d2496`** (`chore(e6): conjunto de carga fixo e driver de concorrência`). A partir daqui, nenhum código do agente, da busca, de configuração ou do dataset foi alterado. O commit só adiciona `carga/`.
+- Imagem `case-atlas:local` reconstruída a partir desse SHA; agente e busca recriados como processos novos.
+- Scripts de análise (`carga/etapas.py`, `tabela.py`, `promql.py`, `arvore.py`) foram escritos depois do SHA, para processar os dados. Não tocam no código medido.
+
+### Carga (definida antes de rodar)
+
+- `carga/conjuntos.json`: 25 tarefas da linha de base, 5 do piloto, 10 da checagem de logs. Perguntas fixas, em português, sintéticas.
+- Mistura da linha de base: 6 estreitas, 7 amplas, 5 sem resultado, 7 com várias páginas. É a intenção; o tipo medido está nas tabelas (candidatos e páginas por tarefa).
+- Usuários: 5 equipes e 10 posições, pelo índice da tarefa. O mesmo mapeamento nos dois níveis.
+- Driver `carga/carga.py`: biblioteca padrão, concorrência configurável. Grava só métricas: tempos, status, `trace_id`, contagens e uso informado. Não grava pergunta nem resposta.
+
+### Checagem de logs (antes de medir)
+
+- Referência no início: coletor aceitou 118 registros; Loki recebeu 118.
+- Checagem de completude (10 tarefas, concorrência 5, processos novos): 10 de 10 traces com 1 log no Loki e trace no Tempo. Contadores andaram 10 (128 − 118).
+- **Desvio declarado:** essa checagem rodou no agente real (OpenRouter), não no falso, porque o agente de produção não aceita endpoint de modelo falso sem alterar código. Custo: US$ 0,01315 para 10 tarefas.
+- Fim da E6: coletor aceitou 183, enviou 183, falhas de exportação 0, Loki recebeu 183. Diferença de 65 = 65 tarefas da E6. **65 de 65 traces com exatamente 1 log no Loki.**
+- "Emitidos" é o esperado por construção (1 log terminal por tarefa), não um contador independente dentro do processo. Essa limitação fica registrada.
+
+### Piloto (fora da estatística)
+
+- 5 tarefas, concorrência 1, todas `ok`, sem 429 nem erro do provedor. Custo US$ 0,00288687.
+- Projeção com esse custo: linha de base ~US$ 0,04, abaixo do teto de US$ 0,15. Prosseguiu.
+
+### Resultados da linha de base (todos `ok`, n = 25 por nível, sem retentativa)
+
+Data e hora (UTC): completude 14:39:17 a 14:39:34; piloto 14:40:17 a 14:40:34; concorrência 1 de 14:40:41 a 14:42:16; concorrência 5 de 14:42:17 a 14:42:39. Problemas do provedor durante a rodada: nenhum observado (zero 429, zero erro HTTP).
+
+Tabela por etapa (dados brutos; p95 indicativo com n=25). Fração = soma da etapa / soma do total:
+
+Concorrência 1:
+
+| Etapa | p50 (ms) | p95 (ms) | máx (ms) | fração |
+|---|---|---|---|---|
+| llm (llm.call) | 3420,5 | 7430,1 | 7931,1 | 93,0% |
+| busca (tool.search_records) | 112,8 | 1253,4 | 2479,5 | 7,0% |
+| autorização (authorization.phase) | 107,1 | 1224,9 | 2379,8 | 6,6% |
+| openfga.check | 105,6 | 1207,2 | 2345,9 | 6,5% |
+| banco (db.*) | 4,2 | 25,6 | 93,1 | 0,3% |
+| retry.wait | 0 | 0 | 0 | 0% |
+| resto da tarefa | 0,5 | 1,7 | 2,0 | 0,0% |
+| total (agent.task) | 3582,2 | 8486,8 | 9166,6 | 100% |
+
+Concorrência 5:
+
+| Etapa | p50 (ms) | p95 (ms) | máx (ms) | fração |
+|---|---|---|---|---|
+| llm (llm.call) | 3422,7 | 7316,6 | 8238,7 | 93,9% |
+| busca (tool.search_records) | 122,9 | 589,9 | 2309,9 | 6,1% |
+| autorização (authorization.phase) | 118,5 | 573,8 | 2210,4 | 5,7% |
+| openfga.check | 116,8 | 566,2 | 2178,8 | 5,6% |
+| banco (db.*) | 4,0 | 20,9 | 91,8 | 0,3% |
+| retry.wait | 0 | 0 | 0 | 0% |
+| resto da tarefa | 0,4 | 1,4 | 2,0 | 0,0% |
+| total (agent.task) | 3580,3 | 8090,5 | 8830,0 | 100% |
+
+Duração do cliente (s), p50 / p95 / máx: concorrência 1 = 3,59 / 8,49 / 9,17; concorrência 5 = 3,58 / 8,09 / 8,83. Candidatos examinados por tarefa, p50 / máx: 65 / 1404 (nos dois níveis). Páginas de busca, p50 / máx: 1 / 4. Chamadas ao modelo: 2 por tarefa comum, 5 e 6 nas com várias páginas.
+
+Dois traces representativos por nível (árvores completas em `evidence/e6/<rodada>/arvore-*.txt`):
+- Concorrência 1, típico: `abff23cb23687781001fcfd0b49ae5bc` (estreita, 3582 ms, 74 candidatos, 1 página).
+- Concorrência 1, mais lento: `290ab4d2f99ed9b328c0c3dbd1db0220` (várias páginas, 9167 ms, 1404 candidatos, 4 páginas).
+- Concorrência 5, típico: `01052a844c09c94bfce62581b9db7d05` (várias páginas, 3580 ms, 61 candidatos, 1 página).
+- Concorrência 5, mais lento: `74ce543fa08330c3fdb396ca1cf5fdd9` (várias páginas, 8830 ms, 311 candidatos, 4 páginas).
+
+Conferência PromQL (bloco da linha de base, por diferença de contadores cumulativos): 54 tarefas `ok`, latência média de tarefa 3,73 s, de llm 1,45 s, de busca vista pelo cliente 0,17 s, de autorização 0,0017 s, de banco 0,0010 s; custo informado US$ 0,039342. Limitação: o exportador envia a cada 60 s e as duas rodadas estão próximas, então o bloco não fecha exatamente com as 50 tarefas da linha de base (54 = 50 + 4 do piloto exportadas depois do início, provável, não verificado). A tabela por etapa usa os traces.
+
+Observações brutas (sem interpretação, para a E7): candidatos examinados por tarefa chegam a 1404, acima do orçamento de 500 por busca; por isso parece ser o total das várias chamadas de busca na mesma tarefa. Não medido separadamente: buscas interrompidas e retentativas (zero nos dois níveis).
+
+### Custo e conferência do /key
+
+- Custo informado, tarefas da E6: piloto 0,00288687; completude 0,01315341; linha de base concorrência 1 0,02644005; concorrência 5 0,01034313. **Total E6: US$ 0,05282346** (65 tarefas). Teto de US$ 0,15: dentro.
+- Conferência: último `/key` conhecido 0,00197904 (lido após a primeira tarefa real da E5). Desde então, as duas tarefas reais da E5 (0,00065532) e as 65 da E6. Esperado: 0,00197904 + 0,00065532 + 0,05282346 = **0,05545782**. `/key` lido agora: **0,05545782**. Diferença: 0. A conta assume que não houve outra chamada real entre essas leituras, o que os registros confirmam.
+- Limite da chave: US$ 3.
+
+### Limitações da E6
+
+- Só 25 tarefas por nível: p95 indicativo, como pedido.
+- Checagem de completude com o modelo real, não o falso (desvio declarado acima).
+- Emitidos por processo não foi contado de forma independente (ver acima).
+- PromQL não isola as rodadas próximas (exportador de 60 s).
+- Mistura: o tipo é a intenção; o tipo medido está nos candidatos e nas páginas.
+- Sem medição de CPU, memória, bytes; sem exemplars.
+- Logs de processo antigo (pendência a) não resolvidos.
+- Busca TraceQL: consultas usadas por ID; a pendência (b) não foi reproduzida nesta rodada.
+
+### Arquivos de evidência (`evidence/e6/`)
+
+- `<rodada>/tarefas.jsonl`, `resumo.json`: resultado por tarefa, sem pergunta nem resposta.
+- `<rodada>/etapas.jsonl`, `tabela.md`, `traces/*.json`, `arvore-*.txt`: linha de base.
+- `promql-bloco.json`: conferência PromQL.
+- `trace_ids.tsv`: 65 trace_ids (piloto, completude, linha de base).
+- Varredura: nenhuma pergunta, nenhum e-mail de usuário sintético. Os UUIDs que aparecem são `task.id`, um identificador novo por tarefa.
+
+### Pendências com Renan (E6)
+
+- Aceite da linha de base.
+- Decidir se o desvio (checagem de completude com o modelo real) é aceito, ou se a checagem deve ser refeita com um endpoint falso, o que exige mudança de código.
+- Decidir a investigação da pendência (a) antes da E7.
+
