@@ -1,0 +1,172 @@
+{
+  "versao": 1,
+  "descricao": "Carga sintética da E6. Perguntas fixas, em português, sem dado real. O usuário de cada tarefa é escolhido pelo índice (equipe e posição) pelo driver carga/carga.py. O tipo é a intenção; o tipo medido (candidatos e páginas) vem dos traces.",
+  "conjuntos": {
+    "piloto": [
+      {
+        "tipo": "estreita",
+        "pergunta": "Quais oportunidades ganhas fecharam em janeiro de 2026?"
+      },
+      {
+        "tipo": "ampla",
+        "pergunta": "Liste as oportunidades em aberto do CRM."
+      },
+      {
+        "tipo": "sem_resultado",
+        "pergunta": "Mostre oportunidades com o termo zzqxpiloto7 no título."
+      },
+      {
+        "tipo": "multipagina",
+        "pergunta": "Liste todas as oportunidades perdidas."
+      },
+      {
+        "tipo": "multipagina",
+        "pergunta": "Quais oportunidades perdidas fecharam em 2027?"
+      }
+    ],
+    "completude": [
+      {
+        "tipo": "estreita",
+        "pergunta": "Quais oportunidades ganhas fecharam em fevereiro de 2026?"
+      },
+      {
+        "tipo": "estreita",
+        "pergunta": "Mostre as oportunidades perdidas com fechamento em abril de 2026."
+      },
+      {
+        "tipo": "estreita",
+        "pergunta": "Existe oportunidade ganha de valor entre 800000 e 850000?"
+      },
+      {
+        "tipo": "estreita",
+        "pergunta": "Quais oportunidades em aberto fecham no segundo semestre de 2026?"
+      },
+      {
+        "tipo": "ampla",
+        "pergunta": "Mostre o pipeline de oportunidades em aberto."
+      },
+      {
+        "tipo": "ampla",
+        "pergunta": "Quais oportunidades abertas existem hoje?"
+      },
+      {
+        "tipo": "sem_resultado",
+        "pergunta": "Procure oportunidades com o termo sembrasilnenhum42."
+      },
+      {
+        "tipo": "sem_resultado",
+        "pergunta": "Existe alguma oportunidade da empresa Fantasma Inexistente Ltda?"
+      },
+      {
+        "tipo": "multipagina",
+        "pergunta": "Quais são todas as oportunidades ganhas?"
+      },
+      {
+        "tipo": "multipagina",
+        "pergunta": "Liste todas as oportunidades do CRM que você encontrar."
+      }
+    ],
+    "base": [
+      {
+        "tipo": "estreita",
+        "pergunta": "Quais oportunidades ganhas fecharam em março de 2026?"
+      },
+      {
+        "tipo": "estreita",
+        "pergunta": "Mostre as oportunidades perdidas com fechamento em 15 de junho de 2026."
+      },
+      {
+        "tipo": "estreita",
+        "pergunta": "Existe oportunidade ganha de valor entre 900000 e 950000?"
+      },
+      {
+        "tipo": "estreita",
+        "pergunta": "Quais oportunidades em aberto fecham no primeiro trimestre de 2027?"
+      },
+      {
+        "tipo": "estreita",
+        "pergunta": "Liste as oportunidades ganhas com fechamento em setembro de 2026."
+      },
+      {
+        "tipo": "estreita",
+        "pergunta": "Tem oportunidade perdida de valor acima de 980000 e fechamento em 2026?"
+      },
+      {
+        "tipo": "ampla",
+        "pergunta": "Liste as oportunidades em aberto."
+      },
+      {
+        "tipo": "ampla",
+        "pergunta": "Quais oportunidades estão em andamento no CRM?"
+      },
+      {
+        "tipo": "ampla",
+        "pergunta": "Mostre todas as oportunidades em aberto de qualquer valor."
+      },
+      {
+        "tipo": "ampla",
+        "pergunta": "Quero ver as oportunidades em aberto, sem filtro de data."
+      },
+      {
+        "tipo": "ampla",
+        "pergunta": "Liste oportunidades abertas de todos os valores."
+      },
+      {
+        "tipo": "ampla",
+        "pergunta": "Quais oportunidades abertas existem hoje?"
+      },
+      {
+        "tipo": "ampla",
+        "pergunta": "Mostre o pipeline completo de oportunidades em aberto."
+      },
+      {
+        "tipo": "sem_resultado",
+        "pergunta": "Mostre oportunidades com o termo zzqxnaoexiste9 no título."
+      },
+      {
+        "tipo": "sem_resultado",
+        "pergunta": "Existe alguma oportunidade da empresa Fantasma Inexistente Ltda?"
+      },
+      {
+        "tipo": "sem_resultado",
+        "pergunta": "Liste oportunidades com a palavra quimerabotanica9 na descrição."
+      },
+      {
+        "tipo": "sem_resultado",
+        "pergunta": "Há oportunidade ganha com o texto zzqxnaoexiste9 na empresa?"
+      },
+      {
+        "tipo": "sem_resultado",
+        "pergunta": "Procure oportunidades com o termo nenhumregistro77 no título."
+      },
+      {
+        "tipo": "multipagina",
+        "pergunta": "Liste todas as oportunidades perdidas."
+      },
+      {
+        "tipo": "multipagina",
+        "pergunta": "Quais são todas as oportunidades ganhas?"
+      },
+      {
+        "tipo": "multipagina",
+        "pergunta": "Mostre todas as oportunidades que o usuário pode ver, paginando se preciso."
+      },
+      {
+        "tipo": "multipagina",
+        "pergunta": "Liste as oportunidades ganhas de maior valor, todas as páginas."
+      },
+      {
+        "tipo": "multipagina",
+        "pergunta": "Quero a lista completa de oportunidades perdidas."
+      },
+      {
+        "tipo": "multipagina",
+        "pergunta": "Mostre todas as oportunidades ganhas e perdidas."
+      },
+      {
+        "tipo": "multipagina",
+        "pergunta": "Liste todas as oportunidades do CRM, uma página depois da outra."
+      }
+    ]
+  }
+}
