@@ -6,14 +6,24 @@
 //!
 //! Operações de infraestrutura (inicialização e encerramento) abrem spans
 //! próprios com `ops.category = "infra"`. Assim não se misturam com tarefas.
+//!
+//! Módulos: `permitidos` (lista de atributos aceitos por sinal), `falhas` (detecta perda
+//! de exportação) e `captura` (captura em memória para testes, com a feature `testing`).
+
+#[cfg(feature = "testing")]
+pub mod captura;
+pub mod falhas;
+pub mod permitidos;
 
 use opentelemetry::global;
+use opentelemetry::metrics::ObservableCounter;
 use opentelemetry::trace::TracerProvider as _;
 use opentelemetry_appender_tracing::layer::OpenTelemetryTracingBridge;
 use opentelemetry_otlp::{LogExporter, MetricExporter, SpanExporter};
 use opentelemetry_sdk::Resource;
 use opentelemetry_sdk::logs::SdkLoggerProvider;
 use opentelemetry_sdk::metrics::SdkMeterProvider;
+use opentelemetry_sdk::propagation::TraceContextPropagator;
 use opentelemetry_sdk::trace::SdkTracerProvider;
 use tracing_subscriber::EnvFilter;
 use tracing_subscriber::layer::SubscriberExt;
@@ -24,13 +34,34 @@ pub struct Telemetry {
     tracer_provider: SdkTracerProvider,
     meter_provider: SdkMeterProvider,
     logger_provider: SdkLoggerProvider,
+    // Mantido vivo: soltar o instrumento cancela a leitura da contagem de falhas.
+    _falhas: ObservableCounter<u64>,
 }
 
 /// Configura os três sinais e instala o subscriber global do `tracing`.
 ///
 /// Deve ser chamada uma única vez, dentro do runtime do Tokio.
 pub fn init(service_name: &'static str) -> Result<Telemetry, Box<dyn std::error::Error>> {
-    let resource = Resource::builder().with_service_name(service_name).build();
+    // Identidade desta execução: PID mais instante de início. Sem ela, duas execuções do mesmo
+    // serviço (ex.: o agente e um teste) gravariam a mesma série de métrica e uma sobrescreveria a outra.
+    let instancia = format!(
+        "{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    );
+    let resource = Resource::builder()
+        .with_service_name(service_name)
+        .with_attribute(opentelemetry::KeyValue::new(
+            "service.instance.id",
+            instancia,
+        ))
+        .build();
+
+    // Propagação W3C (`traceparent`). Sem isto o agente não consegue levar o trace à busca.
+    global::set_text_map_propagator(TraceContextPropagator::new());
 
     // Traces: exportação em lotes, para não bloquear a requisição.
     let span_exporter = SpanExporter::builder().with_http().build()?;
@@ -47,6 +78,7 @@ pub fn init(service_name: &'static str) -> Result<Telemetry, Box<dyn std::error:
         .with_resource(resource.clone())
         .build();
     global::set_meter_provider(meter_provider.clone());
+    let falhas = falhas::registrar_contagem();
 
     // Logs: a ponte do tracing envia cada evento como LogRecord com o contexto do span atual.
     let log_exporter = LogExporter::builder().with_http().build()?;
@@ -59,6 +91,7 @@ pub fn init(service_name: &'static str) -> Result<Telemetry, Box<dyn std::error:
         .with(EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")))
         .with(tracing_opentelemetry::layer().with_tracer(tracer))
         .with(OpenTelemetryTracingBridge::new(&logger_provider))
+        .with(falhas::DetectorDeFalhas)
         .try_init()?;
 
     let startup = tracing::info_span!(
@@ -72,6 +105,7 @@ pub fn init(service_name: &'static str) -> Result<Telemetry, Box<dyn std::error:
         tracer_provider,
         meter_provider,
         logger_provider,
+        _falhas: falhas,
     })
 }
 

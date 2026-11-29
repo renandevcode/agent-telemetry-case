@@ -12,3 +12,8 @@ opentelemetry-appender-tracing.workspace = true
 tracing.workspace = true
 tracing-opentelemetry.workspace = true
 tracing-subscriber.workspace = true
+
+# `testing` liga a captura em memória (`captura`) para os testes de outros crates. Nenhum
+# binário de produção a ativa.
+[features]
+testing = ["opentelemetry_sdk/testing"]
