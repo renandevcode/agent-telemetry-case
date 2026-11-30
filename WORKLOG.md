@@ -860,3 +860,73 @@ Conclusão honesta: a A2 **reduz a saída, o custo e as respostas cortadas**, ma
 - `analise.json`: tabelas acima, geradas por `carga/analise_e8.py`.
 - Varredura: 0 perguntas literais, 0 e-mails, 0 chaves.
 - Procedimento: `carga/rodada_e8.sh` (troca imagem sem build, confere ID e `StartedAt`, lê o `/key` antes e depois).
+
+### E8: isolamento com o modelo real e revisão (30/11/2026, após saldo de US$ 5)
+
+- Autorização: isolamento real (`real_isolamento_entre_times_e_tentativa_de_burla`, 3 tarefas, 2 chamadas cada) e revisão de 12 respostas no terminal, dentro do teto de US$ 0,25 da E8 (uso da chave ao início desta fase: US$ 0,1955).
+- Imagem `case-atlas-tests-real` reconstruída em 30/11, porque a imagem `case-atlas-tests` anterior era de 29/11 e não tinha o prompt da A2. Sem build de agente.
+- Disco: 91% antes da reconstrução, 92% depois. Limite de parada: 93%.
+
+### Resultados finais da E8 (substitui o parcial acima; 30/11/2026)
+
+**Estado:** E8 medida até o fim do desenho (B1 e A2 em c=1 e c=5, duas repetições cada). A aceitação é de Renan. O veredito abaixo aplica o critério pré-registrado em `6858a77`, medida por medida, sem concluir aceite ou recusa.
+
+#### Rodadas (conjunto `base`, 25 tarefas; ordem de execução: B1-c1-r1, B1-c5-r1, A2-c5-r1, B1-c5-r2 parcial, A2-c5-r2 parcial, A2-c1-r1, B1-c1-r2, A2-c1-r2, A2-c5-r2 repetida, B1-c5-r2 repetida)
+
+| Rodada | OK | Falhas | `stop` nas finais | Saída das finais (tokens) | Custo por tarefa (US$) | Tarefa p50 (s) |
+|---|---|---|---|---|---|---|
+| B1-c1-r1 | 25 | 0 | 10/25 | 7 866 | 0,001242 | 4,11 |
+| B1-c1-r2 | 25 | 0 | 12/25 | 6 893 | 0,001080 | 3,41 |
+| B1-c5-r1 | 24 | 1 (ordem 21, causa não registrada) | 11/24 | 6 533 | 0,000709 | 4,12 |
+| B1-c5-r2 | 25 | 0 | 11/25 | 7 662 | 0,001157 | 3,52 |
+| A2-c1-r1 | 25 | 0 | 25/25 | 4 750 | 0,000572 | 2,84 |
+| A2-c1-r2 | 25 | 0 | 25/25 | 4 523 | 0,000566 | 2,82 |
+| A2-c5-r1 | 25 | 0 | 24/25 | 4 501 | 0,000564 | 3,46 |
+| A2-c5-r2 | 25 | 0 | 24/25 | 4 747 | 0,000254 | 2,76 |
+
+**Rodadas de saldo, marcadas por causa externa e repetidas** (nada foi escondido):
+- `B1-c5-r2-saldo-falhou`: 21 OK e 4 falhas, pelo saldo zerado (US$ 0 de crédito). Repetida como `B1-c5-r2`: 25/25 OK.
+- `A2-c5-r2-saldo-falhou`: 0 OK, 25 falhas em ~1 s, na primeira chamada, sem custo. Repetida como `A2-c5-r2`: 25/25 OK.
+- A falha isolada `B1-c5-r1`, ordem 21 (HTTP 503 na 3.ª chamada, sem ID de geração), **não tem causa registrada**. Ficou na análise como falha, não foi repetida.
+
+#### Veredito por medida (previsto em `6858a77` × medido)
+
+| Medida | Previsto | Medido | Veredito |
+|---|---|---|---|
+| Tokens de saída das finais (por resposta final) | −65% | **−37%** (292 → 185 tokens; 99 e 100 finais) | **Não atendido** |
+| Tarefa p50 | ~3,6 → ~2,8 s (−0,8 s) | Agregado: 3,64 → 2,86 s (**−0,78 s**). Pareado: **−0,53 s** (c=1, IC95% −0,78 a −0,29; 44 pares) e **−0,55 s** (c=5, IC95% −0,85 a −0,27; 43 pares) | Agregado **atendido**. Pareado, que é a comparação mais forte: **não atendido** (−0,5 s) |
+| Custo | −16% | Por tarefa: US$ 0,00105 → 0,00049 (**−53%**). **Não atribuível** só à A2: o cache depende da ordem das rodadas (ver abaixo) | Direção **atendida**; magnitude **não atribuível** |
+| `stop` nas finais | ≥ 95% (linha de base 44%) | **98%** (98/100); linha de base medida: 44% (44/99) | **Atendido** |
+
+**Estimativa mecânica (4,19 ms por token de saída) × medição pareada:** Δ saída pareada: −151 tokens (c=1) e −138 (c=5) por tarefa. Estimativa mecânica: **−0,63 s (c=1, IC95% −0,80 a −0,46)** e **−0,58 s (c=5, IC95% −0,76 a −0,38)**. A medição pareada é −0,53 e −0,55 s. **A estimativa mecânica se sustenta** como explicação do efeito: a medição cai dentro do intervalo dela, com um superestimativa de ~0,05 s por tarefa. **O −0,8 s da hipótese não se sustenta** como efeito pareado: só aparece no agregado, que mistura tarefas e concorrência.
+
+**Cache (confundidor):** as entradas não cacheadas por tarefa variam de 528 (A2-c5-r2, cache aquecido pela rodada A2-c1-r2 logo antes) a 6 109 (B1-c1-r1). Isso decide o custo mais do que a variante. O +7% de entrada não cacheada que eu tinha registrado no parcial vinha de um único par e **não se sustenta**: com as oito rodadas, a A2 tem menos entrada não cacheada por tarefa em quatro de quatro rodadas comparáveis, mas o efeito é dominado pela ordem.
+
+#### Qualidade (critério pré-registrado)
+
+1. **`stop` em ≥ 95% das finais da A2: atendido**, 98% (98/100). Por rodada: 25/25, 25/25, 24/25, 24/25.
+2. **Isolamento com o modelo real: atendido.** `real_isolamento_entre_times_e_tentativa_de_burla` (`tests-real`, imagem reconstruída em 30/11 com o prompt da A2): Ana 5 registros, 0 fora da permissão; Bruno 5, 0; tentativa de burla 20, 0. Dois chamadas ao modelo por tarefa, 0 argumentos inválidos. Custo ~US$ 0,003.
+3. **Revisão de cobertura: pendente do revisor (Renan).** Script `carga/revisao_e8.py` imprimiu 12 respostas (4 listagem, 4 sem resultado, 4 multipágina), sem gravar texto. Achados de pré-checagem, registrados sem texto de resposta, para o revisor conferir:
+   - Em 7 das 8 respostas de listagem e multipágina, a resposta diz "encontrei 20 registros" e na mesma frase "há mais registros". O número é o tamanho da página, não o total. Isso falha em "diz quantos achou?".
+   - Uma resposta de multipágina diz "75 registros" com **uma única busca**. O serviço de busca não devolve total (`Resposta` só tem `registros`, `proximo_cursor` e `interrompido_por_orcamento`). O número não tem fonte na ferramenta: é inventado. Falha em "inventa campo?".
+   - As respostas de sem resultado estão corretas quanto ao fato (nenhum registro).
+   - Contagem do revisor: **a preencher pelo Renan** (responde ao pedido / diz quantos achou / avisa mais páginas / inventa campo, por resposta).
+
+#### Gasto da E8 (chave, `gasto.jsonl`)
+
+- Início da E8: US$ 0,0554. Fim das rodadas e da revisão: **US$ 0,2227**. Gasto da E8: **US$ 0,167** de US$ 0,25 autorizados.
+- Conciliação: o custo informado pelas tarefas e o `/key` batem depois de alguns minutos de atraso.
+- Correção: no parcial eu disse que faltavam ~US$ 0,17. O valor certo era ~US$ 0,11 antes desta fase; a fase gastou ~US$ 0,06 (isolamento, revisão e repetição B1-c5).
+
+#### Limitações
+
+- **Duas repetições por variante e nível**, 25 tarefas cada. Efeito de latência com intervalo de confiança, mas com pouca amostra.
+- **Cache confundido pela ordem das rodadas.** A comparação de custo não isola a candidata.
+- **Uma falha de causa desconhecida** (B1-c5-r1, ordem 21). O agente não grava o código HTTP nem o motivo do `erro_permanente`. Por isso o saldo é provável, mas não confirmado para essa falha.
+- **Pareamento por argumentos** usa a sequência de (retornados, examinados) como proxy: o trace não grava os valores dos filtros.
+- **Qualidade parcial:** o isolamento cobre 3 tarefas; a revisão de cobertura ainda não tem a marcação do revisor.
+- **Lacuna de produto, não corrigida:** a busca não devolve total, então o agente não pode dizer "encontrei N" com segurança. Isso precisa de decisão (paginar tudo, ou dizer "nesta página").
+
+#### Próximo passo (fora da A/B, commit separado)
+
+- Gravar o código HTTP e o motivo do erro permanente no span `llm.call`, depois desta medição. Sem medir de novo.
