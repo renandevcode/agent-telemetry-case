@@ -774,3 +774,87 @@ Como a hipótese foi formulada: −65% de saída vem da estimativa da E7 (cortad
 - Memória: parar e salvar se a memória disponível cair abaixo de ~1,2 GB.
 - Disco: 90% no início da E8. Acima de 91%, parar e pedir confirmação.
 - LGTM sem volume: não recriar, não parar sem exportar antes. Não é tocado nesta fase.
+
+### Resultados (parcial): interrompida por saldo da conta (30/11/2026)
+
+**Status:** E8 **não concluída**. A execução parou porque a conta do OpenRouter ficou sem saldo. A candidata A2 não está aceita. Nada foi comprado (regra do projeto).
+
+#### O que foi feito e o que não foi
+
+| Item do pedido | Situação |
+|---|---|
+| 0. Preparo (branch, serviços, BatchCheck) | Feito. `e8` a partir de `origin/main`. Serviços com `start`, saudáveis. BatchCheck existe no OpenFGA 1.23 |
+| 1. Instrumentação (`finish_reason` no span e contador) | Feito (commit `81164a4`). Teste unitário do mapeamento. Comportamento igual |
+| 2. Hipótese antes de medir | Feito (commit `6858a77`, antes de qualquer chamada paga) |
+| 3. Controle B1 | Parcial: c=1 com 1 rodada completa; c=5 com 1 rodada quase completa (24 de 25) e 1 parcial (21 de 25) |
+| 4. Commit da A2 (só o prompt) | Feito (commit `26076ef`, uma linha) |
+| 5. A2 alternada com B1 | Parcial: A2 em c=5 com 1 rodada completa. A2 em c=5 com repetição: **falhou nas 25 tarefas** (sem custo), por saldo. A2 em c=1 e B1 em c=1 (repetição): **não executadas** |
+| 6. Qualidade (isolamento real e revisão de 12 respostas) | **Não feito**. Os dois exigem chamadas ao modelo |
+| 7. Entrega | Parcial: tabela abaixo e evidência em `evidence/e8/`. Sem conclusão sobre A2 |
+
+#### Rodadas (conjunto `base`, 25 tarefas, imagem trocada sem build; guarda de ID e `StartedAt` ok em todas)
+
+| Rodada | Variante | c | OK | Falhas | Custo (spans) | `stop` nas finais | Finais cortadas (512) | Saída das finais (tokens) | Tarefa p50 (s) |
+|---|---|---|---|---|---|---|---|---|---|
+| B1-c1-r1 | B1 | 1 | 25 | 0 | 0,031062 | 10/25 (40%) | 15 | 7 866 | 4,11 |
+| B1-c5-r1 | B1 | 5 | 24 | 1 | 0,018767 | 11/24 (46%) | 12 | 6 533 | 4,12 |
+| B1-c5-r2 | B1 | 5 | 21 | 4 | 0,017543 | 8/21 (38%) | 13 | 6 785 | 4,00 |
+| A2-c5-r1 | A2 | 5 | 25 | 0 | 0,014088 | **24/25 (96%)** | **1** | **4 501** | **3,46** |
+| A2-c5-r2 | A2 | 5 | 0 | 25 | 0 | — | — | — | — |
+
+Não executadas por saldo: A2-c1-r1, B1-c1-r2, A2-c1-r2. A2-c5-r2 é inválida como medição: todas as 25 tarefas morreram na primeira chamada ao modelo, sem tokens e sem custo, em ~0,3 s.
+
+**Pareamento** (B1-c5-r1 × A2-c5-r1, 22 tarefas com a mesma sequência de buscas por retornados e examinados): saída total 7 046 → 4 357 tokens (**−38%**); entrada não cacheada 51 940 → 55 478 tokens (**+7%**).
+
+#### Previsão × medido (A2, uma rodada em c=5)
+
+| Medida | Previsto (30/11, antes de medir) | Medido (uma rodada) | Leitura |
+|---|---|---|---|
+| Saída das finais | −65% | **−31%** (6 533 → 4 501 em 24 e 25 tarefas; por tarefa −34%) | **Não confirmada**: a estimativa da E7 superestimou a economia |
+| Tarefa p50 | 3,6 → 2,8 s | 4,12 → 3,46 s (−16%) | Parcial. As duas rodadas B1 em c=5 variam (4,12 e 4,00 s), então o número tem pouca precisão |
+| Custo | −16% | −28% por tarefa (spans) | Melhor que o previsto, com uma rodada só |
+| `stop` nas finais | ≥ 95% (linha de base 44%) | **96%** (24/25) | Atingido, com uma rodada |
+| Entrada não cacheada | não previsto | **+7%** no pareamento | Efeito não previsto: o prompt é parte do prefixo cacheado, então a primeira chamada de cada tarefa volta a pagar o prefixo novo |
+
+Conclusão honesta: a A2 **reduz a saída, o custo e as respostas cortadas**, mas a redução de saída é menor que a prevista, e há um custo de entrada que a hipótese não previa. Uma rodada não sustenta conclusão. Não há como dizer se a redução da saída se mantém com a qualidade pedida, porque a revisão não foi feita.
+
+#### Causa da interrupção: saldo da conta, não o código
+
+- `GET /credits` (sem custo): `total_credits: 0`, `total_usage: 0,13691829`. O uso total é igual ao uso da chave.
+- A2-c5-r2 falhou em 25 de 25 tarefas na primeira chamada, com 0 tokens e custo zero. Erro permanente, sem retentativa. Padrão de rejeição do provedor, não de timeout nem de erro do agente.
+- B1-c5-r2 teve 21 OK e 4 falhas, e as falhas aparecem na sequência de chamadas, não na primeira. Consistente com saldo que acabou no meio da rodada.
+- Limite da chave: US$ 3, restam US$ 2,86. **Não é o limite da chave**; a conta não tem saldo.
+- **Não confirmado:** o provedor não informou o motivo, porque o agente não grava o código HTTP nem o motivo do `erro_permanente` (lacuna de instrumentação, ver abaixo). O caso isolado em B1-c5-r1 (ordem 21: erro na 3.ª chamada, sem ID de geração, sem tokens) tem o mesmo padrão e não tem causa registrada.
+
+#### Gasto da E8 (chave)
+
+- Uso antes da E8: US$ 0,05545782 (fechamento da E7). Uso ao fim: **US$ 0,13691829**. Gasto da E8 medido na chave: **US$ 0,08146047** (igual ao uso diário). Autorização: US$ 0,25. Usado: 33%.
+- Conciliação: o `/key` atrasou alguns minutos em relação às tarefas. Na primeira leitura a diferença era US$ 0,0125 (rodada B1-c1-r1). Depois de ~3 min, a soma do custo informado das duas rodadas B1 (US$ 0,04982952) bateu **exatamente** com a variação do `/key`. O monitoramento de orçamento usa o custo informado, não só a chave.
+
+#### Lacunas de instrumentação (propostas, não implementadas)
+
+- **Código HTTP e motivo do erro permanente** no span `llm.call` (categoria, sem texto). Sem isso não se separa saldo, 4xx de formato e resposta inválida. Muda o código medido, então precisa de decisão.
+- `finish_reason` está no span desde o commit `81164a4`, mas as rodadas da E8 com essa instrumentação são apenas as desta fase.
+
+### Pendências com Renan (E8)
+
+1. **Saldo da conta OpenRouter.** Não comprei créditos. Se você adicionar saldo, o que falta, dentro dos US$ 0,1685 ainda autorizados: A2-c1-r1, B1-c1-r2, A2-c1-r2 (c=1 completa), A2-c5-r2 (repetição do c=5), a revisão de 12 respostas e o isolamento real. Estimativa: ~US$ 0,10 no total. Eu rodaria em seguida, sem nova autorização, desde que não passe do teto.
+2. **Decidir se a instrumentação do código HTTP e do motivo do erro entra antes** (muda o código medido, então vira nova versão).
+3. **Decidir a A2 só com a conclusão completa.** Com o que há, a recomendação é **não aceitar ainda**: a redução de saída é real, mas menor que a prevista, a qualidade não foi revisada e há um custo de entrada não previsto.
+
+### Limitações da E8 (até aqui)
+
+- **Uma rodada da A2** (c=5), contra uma B1 completa e uma parcial. Sem repetição, sem c=1 para A2, sem controle re-executado na mesma janela.
+- **Cache confundido pela mudança de prompt.** A A2 altera o prefixo cacheado. A comparação de entrada não cacheada não isola a candidata.
+- **Falhas de saldo** atingem as duas variantes de forma desigual no tempo. Tarefas ausentes entram como falha, não são removidas.
+- **Pareamento por argumentos** usa retornados e examinados como proxy: o trace não guarda os valores dos filtros.
+- **Qualidade** não medida: sem isolamento real e sem revisão.
+- A variância entre repetições da mesma variante (B1 em c=5: p50 4,12 e 4,00 s; p95 10,1 e 4,8 s) é maior que a diferença atribuída à A2 em latência. Latência só se afirma com repetição.
+
+### Arquivos (`evidence/e8/`)
+
+- `gasto.jsonl`: leituras do `/key` (uso e limite, sem chave).
+- `<rodada>/tarefas.jsonl`, `resumo.json` (do driver da E6, sem pergunta nem resposta), `etapas.jsonl` (por tarefa: chamadas, `finish_reason`, tokens, custo, buscas; sem texto), `traces-guardados/` (duas tarefas representativas por rodada: ordens 0 e 20).
+- `analise.json`: tabelas acima, geradas por `carga/analise_e8.py`.
+- Varredura: 0 perguntas literais, 0 e-mails, 0 chaves.
+- Procedimento: `carga/rodada_e8.sh` (troca imagem sem build, confere ID e `StartedAt`, lê o `/key` antes e depois).
