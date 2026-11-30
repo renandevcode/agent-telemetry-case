@@ -46,6 +46,8 @@ pub const SPAN: &[&str] = &[
     "llm.model",
     "llm.attempt",
     "llm.outcome",
+    "llm.http_status",
+    "llm.erro_categoria",
     "llm.tokens_entrada",
     "llm.tokens_saida",
     "llm.tokens_cache",

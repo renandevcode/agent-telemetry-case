@@ -229,6 +229,8 @@ async fn chamar_modelo(
             "llm.custo" = tracing::field::Empty,
             "llm.generation_id" = tracing::field::Empty,
             "llm.finish_reason" = tracing::field::Empty,
+            "llm.http_status" = tracing::field::Empty,
+            "llm.erro_categoria" = tracing::field::Empty,
             "otel.status_code" = tracing::field::Empty
         );
         let inicio = Instant::now();
@@ -236,6 +238,9 @@ async fn chamar_modelo(
             .instrument(span.clone())
             .await;
         let duracao = inicio.elapsed();
+        if let Err(erro) = &resultado {
+            registrar_erro(&span, erro);
+        }
         match resultado {
             Ok(resposta) => {
                 span.record("llm.outcome", "ok");
@@ -274,13 +279,13 @@ async fn chamar_modelo(
                 contagem.totais.somar(&resposta.uso);
                 return Ok(resposta);
             }
-            Err(ErroModelo::Permanente(motivo)) => {
+            Err(ErroModelo::Permanente(motivo, _)) => {
                 span.record("llm.outcome", "erro_permanente");
                 span.record("otel.status_code", "ERROR");
                 metricas::llm("erro_permanente", duracao);
                 return Err(Fim::Dependencia(motivo));
             }
-            Err(ErroModelo::Transitorio(motivo)) => {
+            Err(ErroModelo::Transitorio(motivo, _)) => {
                 span.record("llm.outcome", "erro_transitorio");
                 span.record("otel.status_code", "ERROR");
                 metricas::llm("erro_transitorio", duracao);
@@ -345,6 +350,15 @@ async fn buscar_com_retentativas(
                 esperar(estado, retentativas, "search", &motivo).await;
             }
         }
+    }
+}
+
+/// Grava no span do `llm.call` só o código HTTP e a categoria fixa do erro, nunca o texto
+/// do provedor. Sem código (rede, formato), o campo fica vazio.
+fn registrar_erro(span: &tracing::Span, erro: &ErroModelo) {
+    span.record("llm.erro_categoria", erro.categoria());
+    if let Some(codigo) = erro.codigo_http() {
+        span.record("llm.http_status", u64::from(codigo));
     }
 }
 
