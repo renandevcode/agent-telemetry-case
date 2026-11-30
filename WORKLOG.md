@@ -929,4 +929,7 @@ Conclusão honesta: a A2 **reduz a saída, o custo e as respostas cortadas**, ma
 
 #### Próximo passo (fora da A/B, commit separado)
 
-- Gravar o código HTTP e o motivo do erro permanente no span `llm.call`, depois desta medição. Sem medir de novo.
+- **Feito** (commit separado, depois da medição): o span `llm.call` grava `llm.http_status` (código HTTP, quando houve resposta) e `llm.erro_categoria` (`rede_ou_tempo`, `http_429`, `http_5xx`, `http_4xx`, `http_outro`, `formato`). O texto do provedor continua fora do span.
+- **Validado:** teste unitário do mapeamento; suíte de `agent` (33 passam, 2 reais ignorados) e de `telemetry` (5); clippy com `-D warnings`.
+- **Não validado em contêiner nem em chamada real:** a imagem do agente não foi reconstruída, e nenhuma chamada paga foi feita para isso. A primeira rodada com o span novo deve confirmar o código HTTP no trace.
+- Efeito sobre a falha `B1-c5-r1` (ordem 21): continua sem causa registrada. Só uma rodada futura com o span novo pode mostrar se foi 503 do provedor ou outra coisa.
