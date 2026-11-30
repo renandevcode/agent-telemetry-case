@@ -16,7 +16,7 @@ use crate::metricas;
 use crate::openrouter::{self, ErroModelo, RespostaModelo, Totais};
 use crate::rede;
 
-pub const PROMPT_SISTEMA: &str = "Você responde perguntas sobre registros do CRM. Para isso use a ferramenta search_records. Responda só com o que a ferramenta devolver; se não houver registros, diga isso. Responda em português, de forma curta.";
+pub const PROMPT_SISTEMA: &str = "Você responde perguntas sobre registros do CRM. Para isso use a ferramenta search_records. Responda só com o que a ferramenta devolver; se não houver registros, diga isso. Responda em português, de forma curta: diga quantos registros encontrou, resuma os principais em uma ou duas frases e, se houver mais páginas, diga que há mais e qual é o próximo passo.";
 
 #[derive(Clone)]
 pub struct Estado {
