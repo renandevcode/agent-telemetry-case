@@ -1,0 +1,252 @@
+{
+ "c1": {
+  "nivel": 1,
+  "requisicoes": 200,
+  "ok": 200,
+  "erros": {},
+  "duracao_s": 241.823,
+  "vazao_req_s": 0.83,
+  "latencia_p50_s": 0.1704,
+  "latencia_p95_s": 0.9694,
+  "latencia_max_s": 1.3418,
+  "checks_openfga": 31965.0,
+  "media_ms_por_check": 2.3032,
+  "bancos": {
+   "{\"db_operacao\": \"acquire\"}": {
+    "n": 965.0,
+    "media_ms": 0.233
+   },
+   "{\"db_operacao\": \"candidatos\"}": {
+    "n": 765.0,
+    "media_ms": 2.091
+   },
+   "{\"db_operacao\": \"usuario_existe\"}": {
+    "n": 200.0,
+    "media_ms": 0.314
+   }
+  },
+  "candidatos_permitidos": 8985.0,
+  "candidatos_negados": 22980.0,
+  "fracao_negados": 0.7189,
+  "buscas_servidor": 200.0,
+  "interrompidas": 0,
+  "registros_retornados_medio": 44.92,
+  "docker_stats_pico": {
+   "case-atlas-search-api-1": {
+    "cpu_max_pct": 16.29,
+    "mem_max": "23.95MiB",
+    "amostras": 102
+   },
+   "case-atlas-openfga-1": {
+    "cpu_max_pct": 148.34,
+    "mem_max": "63.07MiB",
+    "amostras": 102
+   },
+   "case-atlas-postgres-1": {
+    "cpu_max_pct": 49.1,
+    "mem_max": "93.88MiB",
+    "amostras": 102
+   }
+  }
+ },
+ "c5": {
+  "nivel": 5,
+  "requisicoes": 200,
+  "ok": 200,
+  "erros": {},
+  "duracao_s": 112.706,
+  "vazao_req_s": 1.77,
+  "latencia_p50_s": 0.2477,
+  "latencia_p95_s": 1.2626,
+  "latencia_max_s": 1.3311,
+  "checks_openfga": 31965.0,
+  "media_ms_por_check": 3.126,
+  "bancos": {
+   "{\"db_operacao\": \"acquire\"}": {
+    "n": 965.0,
+    "media_ms": 0.44
+   },
+   "{\"db_operacao\": \"candidatos\"}": {
+    "n": 765.0,
+    "media_ms": 3.11
+   },
+   "{\"db_operacao\": \"usuario_existe\"}": {
+    "n": 200.0,
+    "media_ms": 0.551
+   }
+  },
+  "candidatos_permitidos": 8985.0,
+  "candidatos_negados": 22980.0,
+  "fracao_negados": 0.7189,
+  "buscas_servidor": 200.0,
+  "interrompidas": 0,
+  "registros_retornados_medio": 44.92,
+  "docker_stats_pico": {
+   "case-atlas-search-api-1": {
+    "cpu_max_pct": 63.93,
+    "mem_max": "22.12MiB",
+    "amostras": 56
+   },
+   "case-atlas-openfga-1": {
+    "cpu_max_pct": 435.5,
+    "mem_max": "63.88MiB",
+    "amostras": 56
+   },
+   "case-atlas-postgres-1": {
+    "cpu_max_pct": 142.52,
+    "mem_max": "87.41MiB",
+    "amostras": 56
+   }
+  }
+ },
+ "c10": {
+  "nivel": 10,
+  "requisicoes": 200,
+  "ok": 200,
+  "erros": {},
+  "duracao_s": 110.033,
+  "vazao_req_s": 1.82,
+  "latencia_p50_s": 0.3885,
+  "latencia_p95_s": 2.0502,
+  "latencia_max_s": 2.2485,
+  "checks_openfga": 31965.0,
+  "media_ms_por_check": 5.0678,
+  "bancos": {
+   "{\"db_operacao\": \"acquire\"}": {
+    "n": 965.0,
+    "media_ms": 0.78
+   },
+   "{\"db_operacao\": \"candidatos\"}": {
+    "n": 765.0,
+    "media_ms": 3.897
+   },
+   "{\"db_operacao\": \"usuario_existe\"}": {
+    "n": 200.0,
+    "media_ms": 0.9
+   }
+  },
+  "candidatos_permitidos": 8985.0,
+  "candidatos_negados": 22980.0,
+  "fracao_negados": 0.7189,
+  "buscas_servidor": 200.0,
+  "interrompidas": 0,
+  "registros_retornados_medio": 44.92,
+  "docker_stats_pico": {
+   "case-atlas-search-api-1": {
+    "cpu_max_pct": 74.07,
+    "mem_max": "22.05MiB",
+    "amostras": 55
+   },
+   "case-atlas-openfga-1": {
+    "cpu_max_pct": 494.27,
+    "mem_max": "63.89MiB",
+    "amostras": 55
+   },
+   "case-atlas-postgres-1": {
+    "cpu_max_pct": 153.04,
+    "mem_max": "85.94MiB",
+    "amostras": 55
+   }
+  }
+ },
+ "c25": {
+  "nivel": 25,
+  "requisicoes": 200,
+  "ok": 200,
+  "erros": {},
+  "duracao_s": 106.461,
+  "vazao_req_s": 1.88,
+  "latencia_p50_s": 0.9479,
+  "latencia_p95_s": 4.7965,
+  "latencia_max_s": 5.1405,
+  "checks_openfga": 31965.0,
+  "media_ms_por_check": 11.8017,
+  "bancos": {
+   "{\"db_operacao\": \"acquire\"}": {
+    "n": 965.0,
+    "media_ms": 1.19
+   },
+   "{\"db_operacao\": \"candidatos\"}": {
+    "n": 765.0,
+    "media_ms": 4.641
+   },
+   "{\"db_operacao\": \"usuario_existe\"}": {
+    "n": 200.0,
+    "media_ms": 0.966
+   }
+  },
+  "candidatos_permitidos": 8985.0,
+  "candidatos_negados": 22980.0,
+  "fracao_negados": 0.7189,
+  "buscas_servidor": 200.0,
+  "interrompidas": 0,
+  "registros_retornados_medio": 44.92,
+  "docker_stats_pico": {
+   "case-atlas-search-api-1": {
+    "cpu_max_pct": 70.61,
+    "mem_max": "21.7MiB",
+    "amostras": 53
+   },
+   "case-atlas-openfga-1": {
+    "cpu_max_pct": 495.53,
+    "mem_max": "70.76MiB",
+    "amostras": 53
+   },
+   "case-atlas-postgres-1": {
+    "cpu_max_pct": 164.34,
+    "mem_max": "98.96MiB",
+    "amostras": 53
+   }
+  }
+ },
+ "c50": {
+  "nivel": 50,
+  "requisicoes": 200,
+  "ok": 200,
+  "erros": {},
+  "duracao_s": 106.218,
+  "vazao_req_s": 1.88,
+  "latencia_p50_s": 1.7768,
+  "latencia_p95_s": 9.3664,
+  "latencia_max_s": 9.6867,
+  "checks_openfga": 31965.0,
+  "media_ms_por_check": 21.6449,
+  "bancos": {
+   "{\"db_operacao\": \"acquire\"}": {
+    "n": 965.0,
+    "media_ms": 2.884
+   },
+   "{\"db_operacao\": \"candidatos\"}": {
+    "n": 765.0,
+    "media_ms": 5.352
+   },
+   "{\"db_operacao\": \"usuario_existe\"}": {
+    "n": 200.0,
+    "media_ms": 1.211
+   }
+  },
+  "candidatos_permitidos": 8985.0,
+  "candidatos_negados": 22980.0,
+  "fracao_negados": 0.7189,
+  "buscas_servidor": 200.0,
+  "interrompidas": 0,
+  "registros_retornados_medio": 44.92,
+  "docker_stats_pico": {
+   "case-atlas-search-api-1": {
+    "cpu_max_pct": 67.63,
+    "mem_max": "24.07MiB",
+    "amostras": 53
+   },
+   "case-atlas-openfga-1": {
+    "cpu_max_pct": 488.4,
+    "mem_max": "65.18MiB",
+    "amostras": 53
+   },
+   "case-atlas-postgres-1": {
+    "cpu_max_pct": 178.64,
+    "mem_max": "98.5MiB",
+    "amostras": 53
+   }
+  }
+ }
+}

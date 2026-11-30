@@ -1,0 +1,132 @@
+{
+ "c1": {
+  "requisicoes": 200,
+  "traces_ausentes": 0,
+  "pedido_servidor_ms_p50": 168.82,
+  "pedido_servidor_ms_p95": 967.63,
+  "pedido_servidor_ms_max": 1339.41,
+  "checks_total": 31965,
+  "checks_por_pedido_media": 159.82,
+  "check_ms_media": 2.2996,
+  "check_ms_p50": 2.1134,
+  "check_ms_p95": 3.5866,
+  "check_ms_max": 70.6806,
+  "autorizacao_fracao_do_pedido": 0.9744,
+  "db_ms_medio_por_chamada": {
+   "acquire": 0.2165,
+   "usuario_existe": 0.3162,
+   "candidatos": 3.6772
+  },
+  "db_ms_p95_por_chamada": {
+   "acquire": 0.3697,
+   "usuario_existe": 0.57,
+   "candidatos": 18.344
+  },
+  "latencia_cliente_p50_s": 0.1704,
+  "latencia_cliente_p95_s": 0.9694
+ },
+ "c5": {
+  "requisicoes": 200,
+  "traces_ausentes": 0,
+  "pedido_servidor_ms_p50": 245.48,
+  "pedido_servidor_ms_p95": 1260.0,
+  "pedido_servidor_ms_max": 1328.29,
+  "checks_total": 31965,
+  "checks_por_pedido_media": 159.82,
+  "check_ms_media": 3.123,
+  "check_ms_p50": 2.8811,
+  "check_ms_p95": 4.8762,
+  "check_ms_max": 51.0118,
+  "autorizacao_fracao_do_pedido": 0.9711,
+  "db_ms_medio_por_chamada": {
+   "acquire": 0.4701,
+   "usuario_existe": 0.5546,
+   "candidatos": 5.7586
+  },
+  "db_ms_p95_por_chamada": {
+   "acquire": 0.8843,
+   "usuario_existe": 1.157,
+   "candidatos": 31.515
+  },
+  "latencia_cliente_p50_s": 0.2477,
+  "latencia_cliente_p95_s": 1.2626
+ },
+ "c10": {
+  "requisicoes": 200,
+  "traces_ausentes": 0,
+  "pedido_servidor_ms_p50": 383.92,
+  "pedido_servidor_ms_p95": 2047.67,
+  "pedido_servidor_ms_max": 2245.49,
+  "checks_total": 31965,
+  "checks_por_pedido_media": 159.82,
+  "check_ms_media": 5.0648,
+  "check_ms_p50": 4.5454,
+  "check_ms_p95": 9.0174,
+  "check_ms_max": 54.9336,
+  "autorizacao_fracao_do_pedido": 0.9759,
+  "db_ms_medio_por_chamada": {
+   "acquire": 0.7815,
+   "usuario_existe": 0.9033,
+   "candidatos": 7.0686
+  },
+  "db_ms_p95_por_chamada": {
+   "acquire": 1.5726,
+   "usuario_existe": 2.616,
+   "candidatos": 38.053
+  },
+  "latencia_cliente_p50_s": 0.3885,
+  "latencia_cliente_p95_s": 2.0502
+ },
+ "c25": {
+  "requisicoes": 200,
+  "traces_ausentes": 0,
+  "pedido_servidor_ms_p50": 944.77,
+  "pedido_servidor_ms_p95": 4788.04,
+  "pedido_servidor_ms_max": 5132.6,
+  "checks_total": 31965,
+  "checks_por_pedido_media": 159.82,
+  "check_ms_media": 11.7993,
+  "check_ms_p50": 10.8593,
+  "check_ms_p95": 21.7447,
+  "check_ms_max": 118.2922,
+  "autorizacao_fracao_do_pedido": 0.9869,
+  "db_ms_medio_por_chamada": {
+   "acquire": 1.2216,
+   "usuario_existe": 0.9695,
+   "candidatos": 8.1612
+  },
+  "db_ms_p95_por_chamada": {
+   "acquire": 2.985,
+   "usuario_existe": 3.028,
+   "candidatos": 44.385
+  },
+  "latencia_cliente_p50_s": 0.9479,
+  "latencia_cliente_p95_s": 4.7965
+ },
+ "c50": {
+  "requisicoes": 200,
+  "traces_ausentes": 0,
+  "pedido_servidor_ms_p50": 1761.01,
+  "pedido_servidor_ms_p95": 9358.04,
+  "pedido_servidor_ms_max": 9669.09,
+  "checks_total": 31965,
+  "checks_por_pedido_media": 159.82,
+  "check_ms_media": 21.644,
+  "check_ms_p50": 19.7168,
+  "check_ms_p95": 43.165,
+  "check_ms_max": 136.946,
+  "autorizacao_fracao_do_pedido": 0.9896,
+  "db_ms_medio_por_chamada": {
+   "acquire": 3.3594,
+   "usuario_existe": 1.2141,
+   "candidatos": 9.7699
+  },
+  "db_ms_p95_por_chamada": {
+   "acquire": 14.8557,
+   "usuario_existe": 4.172,
+   "candidatos": 53.059
+  },
+  "latencia_cliente_p50_s": 1.7768,
+  "latencia_cliente_p95_s": 9.3664
+ }
+}
