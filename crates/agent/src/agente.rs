@@ -228,6 +228,7 @@ async fn chamar_modelo(
             "llm.tokens_raciocinio" = tracing::field::Empty,
             "llm.custo" = tracing::field::Empty,
             "llm.generation_id" = tracing::field::Empty,
+            "llm.finish_reason" = tracing::field::Empty,
             "otel.status_code" = tracing::field::Empty
         );
         let inicio = Instant::now();
@@ -238,6 +239,8 @@ async fn chamar_modelo(
         match resultado {
             Ok(resposta) => {
                 span.record("llm.outcome", "ok");
+                span.record("llm.finish_reason", resposta.motivo_fim);
+                metricas::finalizacao(resposta.motivo_fim);
                 metricas::llm("ok", duracao);
                 metricas::tokens("entrada", resposta.uso.tokens_entrada);
                 metricas::tokens("saida", resposta.uso.tokens_saida);

@@ -16,6 +16,8 @@ pub struct RespostaModelo {
     /// Ela volta ao histórico sem reescrita, para o tool_call_id bater.
     pub mensagem: Value,
     pub uso: Uso,
+    /// Motivo de término da geração, em conjunto fixo: stop, length, tool_calls ou outro.
+    pub motivo_fim: &'static str,
 }
 
 /// Uso de uma chamada. Todos os campos são opcionais porque o provedor pode omiti-los.
@@ -103,7 +105,19 @@ pub async fn chamar(
         id: json["id"].as_str().map(str::to_string),
         mensagem,
         uso: ler_uso(&json["usage"]),
+        motivo_fim: motivo_fim(json["choices"][0]["finish_reason"].as_str()),
     })
+}
+
+// Conjunto fixo para o span e o contador: qualquer valor fora dos três conhecidos
+// (ou ausente) vira "outro". Assim nenhum texto livre do provedor vai à telemetria.
+pub fn motivo_fim(valor: Option<&str>) -> &'static str {
+    match valor {
+        Some("stop") => "stop",
+        Some("length") => "length",
+        Some("tool_calls") => "tool_calls",
+        _ => "outro",
+    }
 }
 
 // Campos ausentes viram None: `as_u64` e `as_f64` devolvem None para Null.
@@ -234,5 +248,15 @@ mod tests {
         assert_eq!(c["temperature"], 0);
         assert_eq!(c["seed"], 42);
         assert_eq!(c["tool_choice"], "auto");
+    }
+
+    #[test]
+    fn motivo_fim_so_usa_o_conjunto_fixo() {
+        assert_eq!(motivo_fim(Some("stop")), "stop");
+        assert_eq!(motivo_fim(Some("length")), "length");
+        assert_eq!(motivo_fim(Some("tool_calls")), "tool_calls");
+        assert_eq!(motivo_fim(Some("content_filter")), "outro");
+        assert_eq!(motivo_fim(Some("texto livre do provedor")), "outro");
+        assert_eq!(motivo_fim(None), "outro");
     }
 }
