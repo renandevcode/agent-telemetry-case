@@ -1,0 +1,143 @@
+{
+ "rodadas": {
+  "A2-c5-r1": {
+   "tarefas": 25,
+   "ok": 25,
+   "status": {
+    "ok": 25
+   },
+   "chamadas_modelo": 50,
+   "entrada_nao_cacheada": 71678,
+   "entrada_cacheada": 18720,
+   "saida": 5093,
+   "custo_span_usd": 0.0140883,
+   "finish_reason_resposta_final": {
+    "stop": 24,
+    "length": 1
+   },
+   "finais_stop_fracao": 0.96,
+   "finais_truncadas_512": 1,
+   "duracao_cliente_p50_s": 3.463,
+   "duracao_cliente_p95_s": 4.694,
+   "duracao_cliente_max_s": 8.735
+  },
+  "A2-c5-r2": {
+   "tarefas": 25,
+   "ok": 0,
+   "status": {
+    "falha_dependencia": 25
+   },
+   "chamadas_modelo": 25,
+   "entrada_nao_cacheada": 0,
+   "entrada_cacheada": 0,
+   "saida": 0,
+   "custo_span_usd": 0,
+   "finish_reason_resposta_final": {},
+   "finais_stop_fracao": null,
+   "finais_truncadas_512": 0,
+   "duracao_cliente_p50_s": null,
+   "duracao_cliente_p95_s": null,
+   "duracao_cliente_max_s": null
+  },
+  "B1-c1-r1": {
+   "tarefas": 25,
+   "ok": 25,
+   "status": {
+    "ok": 25
+   },
+   "chamadas_modelo": 62,
+   "entrada_nao_cacheada": 152730,
+   "entrada_cacheada": 147008,
+   "saida": 9913,
+   "custo_span_usd": 0.03106242,
+   "finish_reason_resposta_final": {
+    "length": 15,
+    "stop": 10
+   },
+   "finais_stop_fracao": 0.4,
+   "finais_truncadas_512": 15,
+   "duracao_cliente_p50_s": 4.112,
+   "duracao_cliente_p95_s": 10.628,
+   "duracao_cliente_max_s": 17.411
+  },
+  "B1-c5-r1": {
+   "tarefas": 25,
+   "ok": 24,
+   "status": {
+    "falha_dependencia": 1,
+    "ok": 24
+   },
+   "chamadas_modelo": 59,
+   "entrada_nao_cacheada": 88255,
+   "entrada_cacheada": 64880,
+   "saida": 8204,
+   "custo_span_usd": 0.0187671,
+   "finish_reason_resposta_final": {
+    "length": 12,
+    "stop": 11,
+    "outro": 1
+   },
+   "finais_stop_fracao": 0.4583,
+   "finais_truncadas_512": 12,
+   "duracao_cliente_p50_s": 4.116,
+   "duracao_cliente_p95_s": 10.145,
+   "duracao_cliente_max_s": 11.249
+  },
+  "B1-c5-r2": {
+   "tarefas": 25,
+   "ok": 21,
+   "status": {
+    "falha_dependencia": 4,
+    "ok": 21
+   },
+   "chamadas_modelo": 56,
+   "entrada_nao_cacheada": 82687,
+   "entrada_cacheada": 18800,
+   "saida": 8096,
+   "custo_span_usd": 0.01754265,
+   "finish_reason_resposta_final": {
+    "length": 13,
+    "stop": 8
+   },
+   "finais_stop_fracao": 0.381,
+   "finais_truncadas_512": 13,
+   "duracao_cliente_p50_s": 3.995,
+   "duracao_cliente_p95_s": 4.771,
+   "duracao_cliente_max_s": 5.351
+  }
+ },
+ "pareadas": {
+  "B1-c5-r1 x A2-c5-r1": {
+   "comuns": 24,
+   "mesma_sequencia_buscas": 22,
+   "ordens_iguais": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    22,
+    23
+   ],
+   "saida_a": 7046,
+   "saida_b": 4357,
+   "entrada_nc_a": 51940,
+   "entrada_nc_b": 55478
+  }
+ }
+}

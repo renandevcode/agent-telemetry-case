@@ -1,0 +1,13 @@
+{"quando_utc": "2026-11-30T16:29:03+00:00", "rotulo": "antes-b1", "uso_usd": 0.05545782, "limite_usd": 3}
+{"quando_utc": "2026-11-30T16:29:08+00:00", "rotulo": "B1-c1-r1-antes", "uso_usd": 0.05545782, "limite_usd": 3}
+{"quando_utc": "2026-11-30T16:31:07+00:00", "rotulo": "B1-c1-r1-depois", "uso_usd": 0.07398633, "limite_usd": 3}
+{"quando_utc": "2026-11-30T16:31:18+00:00", "rotulo": "B1-c1-r1-depois-tardio", "uso_usd": 0.07398633, "limite_usd": 3}
+{"quando_utc": "2026-11-30T16:31:52+00:00", "rotulo": "B1-c5-r1-antes", "uso_usd": 0.08652024, "limite_usd": 3}
+{"quando_utc": "2026-11-30T16:32:19+00:00", "rotulo": "B1-c5-r1-depois", "uso_usd": 0.08966526, "limite_usd": 3}
+{"quando_utc": "2026-11-30T16:32:57+00:00", "rotulo": "leitura-apos-b1-c1-c5", "uso_usd": 0.10528734, "limite_usd": 3}
+{"quando_utc": "2026-11-30T16:34:11+00:00", "rotulo": "A2-c5-r1-antes", "uso_usd": 0.10528734, "limite_usd": 3}
+{"quando_utc": "2026-11-30T16:34:33+00:00", "rotulo": "A2-c5-r1-depois", "uso_usd": 0.11296131, "limite_usd": 3}
+{"quando_utc": "2026-11-30T16:34:50+00:00", "rotulo": "B1-c5-r2-antes", "uso_usd": 0.11296131, "limite_usd": 3}
+{"quando_utc": "2026-11-30T16:35:12+00:00", "rotulo": "B1-c5-r2-depois", "uso_usd": 0.12624378, "limite_usd": 3}
+{"quando_utc": "2026-11-30T16:35:26+00:00", "rotulo": "A2-c5-r2-antes", "uso_usd": 0.12624378, "limite_usd": 3}
+{"quando_utc": "2026-11-30T16:35:27+00:00", "rotulo": "A2-c5-r2-depois", "uso_usd": 0.13691829, "limite_usd": 3}

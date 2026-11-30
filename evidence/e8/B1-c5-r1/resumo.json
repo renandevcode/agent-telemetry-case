@@ -1,0 +1,11 @@
+{
+  "conjunto": "base",
+  "concorrencia": 5,
+  "tarefas": 25,
+  "inicio_run_utc": "2026-11-30T16:31:53+00:00",
+  "fim_run_utc": "2026-11-30T16:32:19+00:00",
+  "por_status": {
+    "falha_dependencia": 1,
+    "ok": 24
+  }
+}
