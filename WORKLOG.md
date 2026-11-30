@@ -62,7 +62,9 @@ Atualizado em 27/11/2026. Plano de referência: `Plano_Desenvolvimento_Case_Atla
   - [x] Execução real: tarefa com busca, tarefa sem resultado, falha de dependência
   - [ ] Aceite de Renan; push feito por Renan
 - [~] E5: implementada, com provas reais no Tempo, Prometheus e `/key`; aguarda aceite de Renan
-- [ ] E6 a E10: não iniciadas
+- E6 e E7: registros na branch `e7`, ainda não mergeada na main
+- [~] E8: parcial, interrompida por saldo da conta OpenRouter (30/11/2026). A2 com uma rodada válida em c=5; sem conclusão. Aguarda decisão de Renan (ver "Pendências com Renan (E8)")
+- [ ] E9 e E10: não iniciadas
 
 ## Ambiente (medido em 27/11/2026)
 
