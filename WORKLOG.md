@@ -721,3 +721,56 @@ Observações brutas (sem interpretação, para a E7): candidatos examinados por
 - Decidir se o desvio (checagem de completude com o modelo real) é aceito, ou se a checagem deve ser refeita com um endpoint falso, o que exige mudança de código.
 - Decidir a investigação da pendência (a) antes da E7.
 
+
+## E8: candidata A2 (resposta curta), medição contra controle (30/11/2026)
+
+### Autorização de gasto (registrada antes de qualquer chamada paga)
+
+- Autorizado por Renan em 30/11/2026: **até US$ 0,25** de modelo para toda a E8.
+- Modelo: `mistralai/mistral-small-2603`, provedor fixado em `mistral/zdr`, sem fallback, raciocínio desligado (mesmos parâmetros da E4, E5 e E6).
+- Endpoint: OpenRouter, `chat/completions`, pelo agente de produção (sem caminho alternativo).
+- Limite da chave: US$ 3 (inalterado). Teto da E8 é o orçamento de US$ 0,25, não o limite da chave.
+- Uso da chave antes da E8: **US$ 0,05545782** (`/key`, fechamento da E7). Consumo acumulado desde então é controlado pelo `/key` antes e depois de cada rodada.
+- Regra de parada: antes de cada rodada, se o uso projetado passar de US$ 0,25, a rodada não roda e isso é reportado.
+- Itens pagos previstos: 8 rodadas de 25 tarefas (2 variantes × c=1 e c=5 × 2 repetições), revisão de qualidade (12 tarefas) e teste de isolamento real.
+
+### Verificação sem custo
+
+- **BatchCheck existe no OpenFGA em uso (v1.23.0):** `POST /stores/{id}/batch-check` responde com erro de validação do próprio endpoint (corpo `validation_error`, "value must contain at least 1 item(s)"). Rota inexistente responde `undefined_endpoint`. Verificado sem custo. Relevante só para K, que não entra nesta fase.
+- Serviços reiniciados com `docker compose start agent search-api openfga postgres`. Estado: todos saudáveis. Imagens de origem: agente `14bab06a6428`, busca `1e864fcda243`.
+
+### Estado do git antes da E8
+
+- A **e7 não está na main remota** (`git merge-base --is-ancestor e7 origin/main` falso). A branch `e8` foi criada a partir de `origin/main` (commit `71a217c`), como pedido. Os commits da E7 (scripts de carga, teste de carga direta, evidência e WORKLOG da E7) ficam só na branch `e7` até o merge.
+
+### Hipótese (escrita antes de medir)
+
+Variante B1 (controle): código do commit de instrumentação, prompt atual. Variante A2: B1 mais uma instrução de resposta curta no prompt do sistema (nada mais).
+
+| Medida | Linha de base (E6, B1) | Hipótese para A2 |
+|---|---|---|
+| Tokens de saída das respostas finais | 14 945 (soma das 50 finais) | −65% (≈ 5 230) |
+| Tempo por tarefa (p50) | ~3,6 s | ~2,8 s (≈ −0,8 s) |
+| Custo | US$ 0,0368 (c=1 + c=5) | −16% |
+| `finish_reason = stop` nas respostas finais | 44% (22 de 50) | ≥ 95% |
+
+Como a hipótese foi formulada: −65% de saída vem da estimativa da E7 (cortadas caem para o p95 de respostas não cortadas, 163 tokens). A estimativa de tempo usa 4,19 ms por token de saída. **A estimativa pode errar**: se a resposta curta cortar conteúdo pedido, a saída cai menos ou a qualidade piora; o critério de qualidade abaixo mede isso.
+
+### Desenho
+
+- Conjunto: `base` (25 tarefas, o mesmo da E6), concorrência c=1 e c=5.
+- Ordem: B1, A2, B1, A2 em cada nível (alternadas) para neutralizar cache e variação do provedor. Cada rodada registra a imagem e o `StartedAt` do agente antes e depois.
+- Comparação: pareada por tarefas com os mesmos argumentos de ferramenta (mesma sequência de filtros e de `limite`), e também o conjunto completo. Métricas por candidato e por token (entrada não cacheada, cacheada, saída), além de dólares, latência por etapa e p50/p95.
+- Imagens construídas uma vez por variante. Sem `--build` durante as rodadas.
+
+### Critério de qualidade (definido antes de medir)
+
+1. `finish_reason = stop` em ≥ 95% das respostas finais da variante A2.
+2. Isolamento real: 0 registros fora da permissão (teste de isolamento com o modelo real, de novo).
+3. Revisão de cobertura: script mostra no terminal cerca de 12 respostas, estratificadas por tipo (listagem, sem resultado, multipágina). Revisor (Renan) marca, para cada resposta: responde ao pedido? diz quantos registros achou? avisa se há mais páginas? inventa campo? Só as contagens da revisão são registradas. Texto de resposta não é gravado.
+
+### Limites de segurança desta fase
+
+- Memória: parar e salvar se a memória disponível cair abaixo de ~1,2 GB.
+- Disco: 90% no início da E8. Acima de 91%, parar e pedir confirmação.
+- LGTM sem volume: não recriar, não parar sem exportar antes. Não é tocado nesta fase.
