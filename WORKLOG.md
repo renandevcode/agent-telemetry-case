@@ -62,7 +62,9 @@ Atualizado em 27/11/2026. Plano de referência: `Plano_Desenvolvimento_Case_Atla
   - [x] Execução real: tarefa com busca, tarefa sem resultado, falha de dependência
   - [ ] Aceite de Renan; push feito por Renan
 - [~] E5: implementada, com provas reais no Tempo, Prometheus e `/key`; aguarda aceite de Renan
-- [ ] E6 a E10: não iniciadas
+- [x] E6: linha de base aceita por Renan (29/11/2026), com o desvio da checagem de completude declarado (modelo real)
+- [x] E7: análise, carga direta e candidatas entregues em 29/11/2026. Nenhuma implementação. Aguarda decisão de Renan (ver "Pendências com Renan (E7)")
+- [ ] E8 a E10: não iniciadas
 
 ## Ambiente (medido em 27/11/2026)
 
@@ -721,3 +723,124 @@ Observações brutas (sem interpretação, para a E7): candidatos examinados por
 - Decidir se o desvio (checagem de completude com o modelo real) é aceito, ou se a checagem deve ser refeita com um endpoint falso, o que exige mudança de código.
 - Decidir a investigação da pendência (a) antes da E7.
 
+## E7: análise e escolha da melhoria (29/11/2026)
+
+Escopo: análise de dados existentes, carga direta sem modelo e escolha de uma candidata. Nenhuma implementação (isso é a E8). Código medido (SHA `62d2496`) sem alteração; só scripts de análise e carga novos. Resultados completos em `evidence/e7/tabelas.md`.
+
+### Gasto da E7
+
+- Modelo: **zero chamadas**. Custo de modelo da E7: US$ 0.
+- Consultas à API de geração do OpenRouter (28 + 22 respostas finais, para `finish_reason`): sem custo de modelo. A chave foi lida do `.env` e não foi impressa.
+- `/key` lido ao fim da E7: uso **0,05545782**, igual ao fechamento da E6. Confirma que a E7 não gerou gasto de modelo. Limite da chave: US$ 3.
+
+### Verificação do código medido
+
+- Imagens `case-atlas:local` construídas a partir da árvore atual. Diferença de código em relação a `62d2496` nos crates de runtime (`search-api`, `common`, `telemetry`, `seed`, `Cargo.toml`, `Cargo.lock`, `Dockerfile`, `compose.yaml`, `infra`): **vazia**.
+- Única mudança de código: módulo `#[cfg(test)]` novo no agente (`crates/agent/src/carga_busca.rs`, registrado em `main.rs`). Não entra no binário de produção. O ID da imagem mudou com o rebuild, mas o código da busca é o mesmo.
+
+### Correção ao parcial e à E6
+
+- A comparação "1404 x 311" estava errada. O máximo de 1404 candidatos (tarefa de várias páginas) é a **ordem 21, nos dois níveis**. O 311 é só a contagem da tarefa mais lenta de c=5 (ordem 20, que tem 311 nos dois níveis). A única tarefa que muda de c=1 para c=5 é a **ordem 23**: 745 candidatos (c=1) x 177 (c=5), porque o modelo escolheu `limite` 100 em c=1 e 20 em c=5.
+- O valor 1404 é a soma dos candidatos de todas as buscas da mesma tarefa (4 buscas, nenhuma atingiu o orçamento de 500).
+
+### Linha de base (E6): vazão, concorrência, tokens e custo
+
+- Vazão: 15,79 tarefas/min em c=1 (95 s); 68,18 em c=5 (22 s).
+- Concorrência máxima, com margem de 5 ms para o arredondamento do horário: c=1 → 1; c=5 → 5. (A conta sem margem dava 6 em c=5, por arredondamento de milissegundos.)
+- Custo: US$ 0,026440 (c=1) e US$ 0,010343 (c=5). Preços derivados dos próprios custos registrados, por ajuste exato: US$ 0,15/M não cacheado, US$ 0,015/M cacheado, US$ 0,60/M saída.
+- **Cache (medido):** cache de 51% da entrada em c=1 e 96% em c=5 (era 34% e 49%: a conta antiga usava outro denominador). Na primeira chamada da tarefa o cache é o mesmo prefixo fixo nas duas rodadas (49 de 50 tarefas com o mesmo valor, 368 ou 384 tokens). A hipótese "c=5 reaproveitou o prompt inteiro porque repetiu as perguntas" **não se confirma**. A diferença está nas chamadas seguintes da mesma tarefa (49% x 96%). O mecanismo não está identificado.
+- **Diferença de custo entre c=1 e c=5 (US$ 0,016097):** 84% vem do cache (24 tarefas com argumentos idênticos, mesmas 59 chamadas pareadas) e 16% do `limite` 100 x 20 na ordem 23.
+
+### Tempo de modelo: o que o modelo escreve
+
+- Regressão `llm.call` (n = 122): **4,20 ms por token de saída** (R² 0,872) e intercepto de 795 ms por chamada. Entrada, sozinha, explica pouco (R² 0,013). Com as duas variáveis: 4,19 ms por token de saída e 0,0104 ms por token de entrada.
+- Chamadas que viram tool_call (n = 72): 6,38 ms por token de saída (R² 0,547). Respostas finais (n = 50): 4,16 ms por token (R² 0,891).
+- Divisão do tempo de modelo (175,9 s somados): saída ~45%, custo fixo por chamada ~52%, entrada ~3%. A parte fixa por chamada é a maior, e não depende de quanto o modelo escreve.
+- Custo: 31% vem da saída (somando as duas rodadas); 21% em c=1 e 54% em c=5.
+
+### Respostas cortadas (achado)
+
+- **14 de 25 tarefas em cada nível (56%) terminaram com resposta final cortada em 512 tokens**, e o agente as marcou como `ok`. A API de geração confirmou `finish_reason = length` nas 28 chamadas cortadas. As 22 respostas finais não cortadas terminaram com `stop`. Taxa de `stop` nas respostas finais: 44%.
+- Lacuna: `finish_reason` **não é gravado** no span `llm.call`. Os IDs de geração existem (122 de 122), por isso a verificação foi possível pela API. Proposta: gravar `llm.finish_reason` no span, com o valor do provedor e sem conteúdo. Isso muda o código medido, então só entra com decisão de Renan (E8).
+
+### Carga direta na busca (sem modelo)
+
+- SHA confirmado (ver acima). 200 requisições por nível, 50 usuários (5 equipes), 8 perfis de filtro fixos, `limite` 20 ou 100. Cada requisição envia seu próprio `traceparent`; as etapas vêm dos traces no Tempo.
+- **Resultados (todos 200/200 OK, sem erro e sem busca interrompida pelo orçamento):**
+
+| Nível | Vazão (req/s) | Pedido no servidor p50 / p95 (ms) | Check médio / p95 (ms) | OpenFGA CPU máx |
+|---|---|---|---|---|
+| 1 | 0,83 | 169 / 968 | 2,30 / 3,59 | 148% |
+| 5 | 1,77 | 245 / 1260 | 3,12 / 4,88 | 436% |
+| 10 | 1,82 | 384 / 2048 | 5,06 / 9,02 | 494% |
+| 25 | 1,88 | 945 / 4788 | 11,80 / 21,74 | 496% |
+| 50 | 1,88 | 1761 / 9358 | 21,64 / 43,16 | 488% |
+
+- **Autorização é 97–99% do tempo do pedido no servidor** (em todos os níveis). Cada busca faz 160 checks (determinístico: mesmos pedidos, mesmo resultado), e 72% são negados.
+- A vazão satura em ~1,9 req/s a partir de c=5. O gargalo está no OpenFGA (CPU), não na aplicação da busca (CPU 16% a 74%). O Postgres sobe de 49% para 179% de CPU.
+- Consultas do banco são pequenas, mas crescem: `candidatos` 3,7 ms (c=1) → 9,8 ms (c=50); `acquire` 0,2 → 3,4 ms.
+- Interpretação: a latência da busca em concorrência alta é dominada pelo custo de cada check no OpenFGA. A busca responde por 6–7% do tempo da tarefa com modelo (E6), mas isso muda em carga alta.
+
+### Candidatas (hipóteses escritas antes de qualquer implementação)
+
+| # | Candidata | Evidência | Efeito esperado (hipótese) | Risco | Esforço | Como medir antes/depois |
+|---|---|---|---|---|---|---|
+| **A2** | Instrução de resposta curta (resumo, contagem, próximo passo) mantendo `AGENT_MAX_TOKENS` 512 | 56% das finais cortadas; saída pesa 45% do tempo de modelo; 4,19 ms por token | Saída das finais: −65% (estimativa: 349 tokens × 28 cortadas, sobre 14.945 tokens de saída das finais). Tempo: ~0,8 s por tarefa em média, p95 mais de ~1 s (estimativa). Custo: −16% (estimativa) | Resposta mais curta pode deixar de cobrir o pedido. Precisa de critério de qualidade (abaixo) | ~0,5 dia (prompt, testes) | E8 com modelo real, mesma janela, pareado; taxa de `stop`, tokens, tempo, custo |
+| B | Máximo de `limite` em 20 no schema da ferramenta (hoje 100) | `limite` 100 em 10 de 70 buscas; ordem 23 com 745 candidatos e 17 mil tokens não cacheados extras (US$ 0,0026) | Candidatos e tokens de entrada nas buscas largas, menos ~75% na ordem 23 (estimativa) | Listagens completas podem exigir mais páginas e mais chamadas ao modelo, cada uma com ~0,8 s fixos | ~1 hora + testes | candidatos por tarefa, chamadas por tarefa, completude (mesmo critério de A2) |
+| A | Subir `AGENT_MAX_TOKENS` para 1024 | 56% das finais cortadas | Mais respostas completas, mas +2,1 s e +US$ 0,0003 por chamada que chegar ao novo teto (medido na regressão) | Piora latência e custo; pode não resolver se a resposta for longa | 1 hora | taxa de `length`, tempo, custo |
+| K | Checagem em lote no OpenFGA (`BatchCheck`), mantendo a decisão no OpenFGA | Autorização = 97–99% do pedido; 160 checks por pedido; CPU do OpenFGA satura em c ≥ 5 | Menos viagens por busca. Se o custo for na resolução do próprio OpenFGA, o ganho em carga alta é pequeno (incerto) | Decisões precisam ser idênticas (teste de equivalência); disponibilidade do `BatchCheck` na v1.23 **não verificada** | ~1 dia | carga direta gratuita, mesmos níveis e perfis; equivalência por usuário e filtro |
+
+Descartadas (não entram como candidatas): **cache de decisões de autorização na busca**, porque autorização precisa ser viva (permissão pode mudar); **pré-filtro por equipe em SQL**, porque viola a regra de decisão só no OpenFGA; **C (prefixo estável para cache)**, que vira regra do protocolo E8, não melhoria (ver abaixo).
+
+### Recomendação
+
+**A2.** Três motivos com dados medidos: (1) a saída é a maior parte do tempo de modelo (45%) e 56% das respostas finais estão sendo cortadas, então é também um problema de qualidade; (2) a mudança não toca a autorização; (3) o custo de implementar é baixo e a medição é direta. Para a busca, **K** é o candidato mais forte, mas o efeito de ponta a ponta é menor: a busca responde por ~6–7% do tempo da tarefa com modelo. K pode ser medido de graça na carga direta, então é um bom candidato para a próxima fase, se você quiser. **Quem decide é Renan.**
+
+### Critério de qualidade para A2 (definido antes de implementar)
+
+- `finish_reason = stop` em **≥ 95%** das respostas finais (linha de base: 44%).
+- Cobertura: Renan revisa, localmente e sem gravar o texto, uma amostra das respostas e marca "cobre", "parcial" ou "não cobre" o pedido. Meta: ≥ 90% "cobre" e nenhum "não cobre" nas tarefas de listagem.
+- Sem aumento de falhas nas chamadas de ferramenta (validação de argumentos).
+- Telemetria: só contagens e booleanos; nada de texto da resposta.
+
+### Protocolo da E8 (controle contra o cache e a ordem)
+
+1. **Pareamento por argumentos:** comparar "antes" e "depois" nas tarefas que usaram os mesmos argumentos de ferramenta (24 de 25 na linha de base; a ordem 23 é a exceção). Mostrar também o conjunto completo.
+2. **Controle re-executado na mesma janela:** blocos alternados A0 (antes), A1 (depois), A0, A1, com o mesmo conjunto de perguntas. Isso separa o efeito da candidata da variação do provedor.
+3. **Cache:** usar conjuntos de perguntas **equivalentes** (mesmos tipos, texto diferente) em cada bloco, para que repetições dentro do bloco não favoreçam um dos lados. Ordem alternada dentro de cada bloco. Comparar sempre em **tokens não cacheados** além de dólares, e reportar o cache separado por posição (primeira chamada x demais).
+4. **Métricas por candidato e por token:** tokens de saída por chamada, `finish_reason`, ms por chamada (regressão), ms por check, checks por tarefa, tempo do pedido no servidor, custo.
+5. **Carga direta (gratuita):** repetir os níveis 1, 5, 10, 25 e 50 com o mesmo perfil, para K e para A2 se houver mudança de código do agente. Teste de equivalência: mesmo usuário e filtros devem dar o mesmo resultado antes e depois.
+6. **Orçamento:** E8 com modelo real depende de autorização explícita. Estimativa com os custos da E6: ~US$ 0,018 por 25 tarefas (média de c=1 e c=5). Com 2 braços × 2 blocos × 25 tarefas, ~US$ 0,07, sujeito a variação do cache.
+
+### Limitações da E7
+
+- **n = 25 por nível** na linha de base; p95 indicativo.
+- **Mecanismo do cache não identificado.** O que foi medido é a diferença de cache entre as rodadas, não a causa.
+- **`finish_reason` não gravado** no span: a verificação foi feita pela API de geração, não pelo trace.
+- **Prometheus por nível não serve** nesta carga: exportador de 60 s contra janelas de ~2 min. A primeira série da carga direta teve o c=1 zerado por isso. A conferência usa o total acumulado: 6 × 31 965 checks, bate com os níveis rodados.
+- **Primeira série da carga direta invalidada para Prometheus** por um rebuild que recriou o contêiner da busca no meio da sequência (corrigido com guarda por nível). Os dados do cliente da primeira série são válidos, mas a série final é a segunda.
+- **Uma rodada por nível**, sem repetição em dias diferentes: a variação do provedor entre horários não foi medida.
+- **Preços derivados** dos próprios custos registrados (ajuste em 122 chamadas). São exatos para esse conjunto, mas não são a tabela pública do provedor.
+- **Os traces de busca da carga direta** dependem do Tempo; foram lidos com retentativa e sem nenhum trace ausente.
+
+### Incidentes e decisões operacionais da E7
+
+- **Rebuild com `--build` por nível** recriou o contêiner da busca no meio da primeira série. Corrigido: imagem construída uma vez, sem rebuild entre níveis, com guarda que invalida o Prometheus de um nível se o contêiner mudar.
+- **Disco**: 89% em todo o período (limite de 91% não foi atingido).
+- **Memória**: a extração de traces foi encerrada pelo sistema com memória crítica (940 MB livres). Retomada com aval de Renan: serviços do projeto parados com `stop` (busca, agente, OpenFGA, Postgres), `lgtm` intocado, leitura de traces um por vez com piso de 1,2 GB. Os níveis 25 e 50 foram lidos com sucesso (200 de 200 traces cada).
+- Nenhum contêiner de outro projeto foi tocado.
+
+### Arquivos (`evidence/e7/`)
+
+- `tabelas.md`: todas as tabelas acima, com a origem de cada uma.
+- `analise.json` (vazão, concorrência, custo, relações, por tipo), `analise_b.json` (decomposição de tokens e custo, pareamento), `analise_c.json` (regressão, cache por posição, finish_reason, cenário A2).
+- `carga_busca_resumo.json` (cliente e `docker stats`), `carga-busca/c*/requisicoes.jsonl`, `carga-busca/c*/etapas.jsonl`, `carga-busca/resumo_etapas.json` (sem texto de pergunta nem de resposta; IDs de trace são aleatórios por requisição).
+- Varredura: sem pergunta, sem resposta, sem chave, sem e-mail de usuário.
+
+### Pendências com Renan (E7)
+
+1. Escolher a candidata (recomendo **A2**) e autorizar a E8.
+2. Aprovar o critério de qualidade de A2 e definir quem faz a revisão de cobertura (Renan).
+3. Decidir se `finish_reason` entra como atributo do span `llm.call` (muda o código medido; vira nova versão na E8).
+4. Autorizar o orçamento da E8 com modelo real (endpoint, orçamento e limite, no formato do WORKLOG).
+5. Decidir se K (`BatchCheck`) é investigado depois, de graça, na carga direta.
