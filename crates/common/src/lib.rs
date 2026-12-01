@@ -6,11 +6,9 @@ pub mod openfga;
 pub mod propagacao;
 
 use std::net::SocketAddr;
-use std::sync::OnceLock;
 
 use axum::routing::get;
 use axum::{Json, Router};
-use opentelemetry::metrics::Counter;
 use opentelemetry::{KeyValue, global};
 use serde::Serialize;
 use tracing::Instrument;
@@ -66,13 +64,14 @@ async fn readiness() -> Json<Status> {
 }
 
 /// Conta as sondagens. O atributo `ops.category` separa esta métrica da de tarefas.
+// O contador não fica num `OnceLock`: um instrumento criado antes de `set_meter_provider`
+// não passa a usar o provedor depois (o OpenTelemetry não delega). Nos testes, outro teste
+// pode sondar antes de a captura instalar o provedor; o contador guardado ficaria mudo.
+// Criar a cada sondagem custa pouco (sondas são chamadas de segundos em segundos).
 fn record_probe(kind: &'static str) {
-    static COUNTER: OnceLock<Counter<u64>> = OnceLock::new();
-    let counter = COUNTER.get_or_init(|| {
-        global::meter("atlas")
-            .u64_counter("atlas.ops.probes")
-            .build()
-    });
+    let counter = global::meter("atlas")
+        .u64_counter("atlas.ops.probes")
+        .build();
     counter.add(
         1,
         &[
