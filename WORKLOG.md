@@ -1192,7 +1192,7 @@ As trocas usam `docker compose up -d --no-deps agent` depois de `docker tag`; o 
 
 #### Gasto e orçamento
 
-- Início da E8 (chave): US$ 0,0554. Agora: **US$ 0,3483** (leitura 01/12 12:55 UTC). **Gasto da E8: ~US$ 0,293 de US$ 0,40.** Restam ~US$ 0,107.
+- Início da E8 (chave): US$ 0,0554. Agora: **US$ 0,3483** (leitura 01/12 12:55 UTC). **Gasto da E8: ~US$ 0,293 de US$ 0,40.** Restam ~US$ 0,107. Leitura final (01/12 12:58, sem chamada paga após a anterior): US$ 0,3603, ou seja, **gasto da E8 ~US$ 0,305** (o `/key` atrasa minutos em relação ao custo informado). Restam ~US$ 0,095.
 
 #### Limitações desta fase
 
