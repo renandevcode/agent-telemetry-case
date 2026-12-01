@@ -21,11 +21,21 @@ struct Instrumentos {
     retentativas: Counter<u64>,
 }
 
+/// Resultados de tarefa conhecidos. Cada um começa com série zerada (ver `instrumentos`).
+const STATUS_DE_TAREFA: [&str; 6] = [
+    "ok",
+    "limite_chamadas_modelo",
+    "argumento_invalido",
+    "falha_dependencia",
+    "timeout_total",
+    "usuario_invalido",
+];
+
 fn instrumentos() -> &'static Instrumentos {
     static INSTRUMENTOS: OnceLock<Instrumentos> = OnceLock::new();
     INSTRUMENTOS.get_or_init(|| {
         let medidor = global::meter("atlas");
-        Instrumentos {
+        let instrumentos = Instrumentos {
             tarefa_duracao: medidor
                 .f64_histogram("atlas.tarefa.duracao")
                 .with_unit("s")
@@ -64,7 +74,19 @@ fn instrumentos() -> &'static Instrumentos {
                 .u64_counter("atlas.retentativas")
                 .with_description("Retentativas feitas, por alvo")
                 .build(),
+        };
+        // Série zerada no início: sem isso, a primeira falha de cada processo some do
+        // `increase()` do Prometheus (a série nasce já com valor). Não muda a contagem.
+        for status in STATUS_DE_TAREFA {
+            instrumentos.tarefa_total.add(
+                0,
+                &[
+                    KeyValue::new("ops.category", "task"),
+                    KeyValue::new("task.status", status),
+                ],
+            );
         }
+        instrumentos
     })
 }
 
