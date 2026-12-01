@@ -10,6 +10,8 @@ mod openrouter;
 mod rede;
 
 #[cfg(test)]
+mod carga_busca;
+#[cfg(test)]
 mod isolamento;
 #[cfg(test)]
 mod telemetria;

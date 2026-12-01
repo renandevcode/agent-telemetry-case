@@ -1,0 +1,40 @@
+{
+  "nivel": 50,
+  "requisicoes_pedidas": 200,
+  "requisicoes_recebidas": 200,
+  "duracao_cliente_s": 106.218,
+  "inicio_utc": "2026-11-29T16:52:51+00:00",
+  "fim_utc": "2026-11-29T16:55:50+00:00",
+  "busca_antes": "sha256:1e864fcda243557147aa550b78719fd8c4c56f4754167a909bb6d10e229a0b6c 2026-11-29T15:15:05.018395362Z",
+  "busca_depois": "sha256:1e864fcda243557147aa550b78719fd8c4c56f4754167a909bb6d10e229a0b6c 2026-11-29T15:15:05.018395362Z",
+  "prometheus_valido": true,
+  "prometheus_delta": {
+    "autorizacao_checks": {
+      "{}": 31965.0
+    },
+    "autorizacao_soma_s": {
+      "{}": 691.880437
+    },
+    "banco_contagem": {
+      "{\"db_operacao\": \"acquire\"}": 965.0,
+      "{\"db_operacao\": \"candidatos\"}": 765.0,
+      "{\"db_operacao\": \"usuario_existe\"}": 200.0
+    },
+    "banco_soma_s": {
+      "{\"db_operacao\": \"acquire\"}": 2.783377,
+      "{\"db_operacao\": \"candidatos\"}": 4.094075,
+      "{\"db_operacao\": \"usuario_existe\"}": 0.242158
+    },
+    "busca_servidor_contagem": {
+      "{}": 200.0
+    },
+    "busca_servidor_soma_s": {
+      "{}": 701.251744
+    },
+    "candidatos": {
+      "{\"busca_decisao\": \"negado\"}": 22980.0,
+      "{\"busca_decisao\": \"permitido\"}": 8985.0
+    },
+    "interrompidas": {}
+  }
+}

@@ -1,0 +1,128 @@
+{
+ "base-c1": {
+  "chamadas": 61,
+  "entrada_nao_cacheada": 125527,
+  "entrada_cacheada": 129360,
+  "saida": 9451,
+  "fracao_cache_na_entrada": 0.5075,
+  "custo_soma": 0.02644005,
+  "fracao_cache_primeira_metade": 0.2786,
+  "fracao_cache_segunda_metade": 0.5393,
+  "ordem_23_chamadas": [
+   {
+    "nao": 35,
+    "cac": 368,
+    "sai": 39,
+    "custo": 3.417e-05
+   },
+   {
+    "nao": 21899,
+    "cac": 384,
+    "sai": 512,
+    "custo": 0.00359781
+   }
+  ]
+ },
+ "base-c5": {
+  "chamadas": 61,
+  "entrada_nao_cacheada": 8775,
+  "entrada_cacheada": 228832,
+  "saida": 9324,
+  "fracao_cache_na_entrada": 0.9631,
+  "custo_soma": 0.01034313,
+  "fracao_cache_primeira_metade": 0.9007,
+  "fracao_cache_segunda_metade": 0.9725,
+  "ordem_23_chamadas": [
+   {
+    "nao": 35,
+    "cac": 368,
+    "sai": 21,
+    "custo": 2.337e-05
+   },
+   {
+    "nao": 4619,
+    "cac": 384,
+    "sai": 512,
+    "custo": 0.00100581
+   }
+  ]
+ },
+ "preco_por_token_derivado_por_ajuste_USD": {
+  "nao_cacheada": 1.4999999999999994e-07,
+  "cacheada": 1.500000000000001e-08,
+  "saida": 6.000000000000006e-07,
+  "residuo_max_USD": 8.673617379884035e-19,
+  "chamadas": 122
+ },
+ "pareamento_por_argumentos": {
+  "pares_iguais": [
+   0,
+   1,
+   2,
+   3,
+   4,
+   5,
+   6,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12,
+   13,
+   14,
+   15,
+   16,
+   17,
+   18,
+   19,
+   20,
+   21,
+   22,
+   24
+  ],
+  "n_iguais": 24,
+  "n_diferentes": 1,
+  "diferentes": [
+   {
+    "ordem": 23,
+    "c1": [
+     [
+      "filtros",
+      "status"
+     ],
+     [
+      "filtros",
+      "status"
+     ],
+     [
+      "ret",
+      100
+     ],
+     [
+      "ret",
+      100
+     ]
+    ],
+    "c5": [
+     [
+      "ret",
+      20
+     ],
+     [
+      "ret",
+      20
+     ],
+     [
+      "filtros",
+      "status"
+     ],
+     [
+      "filtros",
+      "status"
+     ]
+    ]
+   }
+  ]
+ }
+}
