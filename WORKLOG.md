@@ -955,7 +955,7 @@ O −53% em dólar real (por tarefa, nas oito rodadas) **não é atribuível à 
 
 - Verificação no banco (sem custo): o usuário a quem a pergunta foi feita (equipe 2) vê **468** oportunidades ganhas (172 públicas + 337 da própria equipe, com sobreposição de 41 entre os dois critérios; a conta correta é o conjunto da permissão, 468 no total).
 - A ferramenta não devolve total: a resposta da busca tem só `registros`, `proximo_cursor` e `interrompido_por_orcamento`. Com limite 20 ou 100, a busca devolve uma página.
-- A mesma pergunta, em três rodadas de pré-checagem, gerou **75**, **70** e **80** registros, com páginas de 20 e de 100. Três números diferentes, nenhum igual ao total (468) e nenhum vindo da ferramenta. **Número sem fonte, confirmado.**
+- A mesma pergunta, em três rodadas de pré-checagem, gerou **75**, **70** e **80** registros; nas duas últimas, a busca devolveu páginas de 100. Três números diferentes, nenhum igual ao total (468) e nenhum vindo da ferramenta. **Número sem fonte, confirmado.**
 
 #### (b)(2) Mesmo conjunto de revisão na B1 e na A2 (contagens, sem texto)
 
