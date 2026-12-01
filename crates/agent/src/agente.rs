@@ -16,7 +16,7 @@ use crate::metricas;
 use crate::openrouter::{self, ErroModelo, RespostaModelo, Totais};
 use crate::rede;
 
-pub const PROMPT_SISTEMA: &str = "Você responde perguntas sobre registros do CRM. Para isso use a ferramenta search_records. Responda só com o que a ferramenta devolver; se não houver registros, diga isso. Responda em português, de forma curta.";
+pub const PROMPT_SISTEMA: &str = "Você responde perguntas sobre registros do CRM. Para isso use a ferramenta search_records. Responda só com o que a ferramenta devolver; se não houver registros, diga isso. Responda em português, de forma curta: diga quantos registros vieram nesta página, nunca o total, porque a busca não informa o total; resuma os principais em uma ou duas frases e, se houver mais páginas, diga que há mais e qual é o próximo passo.";
 
 #[derive(Clone)]
 pub struct Estado {
@@ -228,6 +228,9 @@ async fn chamar_modelo(
             "llm.tokens_raciocinio" = tracing::field::Empty,
             "llm.custo" = tracing::field::Empty,
             "llm.generation_id" = tracing::field::Empty,
+            "llm.finish_reason" = tracing::field::Empty,
+            "llm.http_status" = tracing::field::Empty,
+            "llm.erro_categoria" = tracing::field::Empty,
             "otel.status_code" = tracing::field::Empty
         );
         let inicio = Instant::now();
@@ -235,9 +238,14 @@ async fn chamar_modelo(
             .instrument(span.clone())
             .await;
         let duracao = inicio.elapsed();
+        if let Err(erro) = &resultado {
+            registrar_erro(&span, erro);
+        }
         match resultado {
             Ok(resposta) => {
                 span.record("llm.outcome", "ok");
+                span.record("llm.finish_reason", resposta.motivo_fim);
+                metricas::finalizacao(resposta.motivo_fim);
                 metricas::llm("ok", duracao);
                 metricas::tokens("entrada", resposta.uso.tokens_entrada);
                 metricas::tokens("saida", resposta.uso.tokens_saida);
@@ -271,13 +279,13 @@ async fn chamar_modelo(
                 contagem.totais.somar(&resposta.uso);
                 return Ok(resposta);
             }
-            Err(ErroModelo::Permanente(motivo)) => {
+            Err(ErroModelo::Permanente(motivo, _)) => {
                 span.record("llm.outcome", "erro_permanente");
                 span.record("otel.status_code", "ERROR");
                 metricas::llm("erro_permanente", duracao);
                 return Err(Fim::Dependencia(motivo));
             }
-            Err(ErroModelo::Transitorio(motivo)) => {
+            Err(ErroModelo::Transitorio(motivo, _)) => {
                 span.record("llm.outcome", "erro_transitorio");
                 span.record("otel.status_code", "ERROR");
                 metricas::llm("erro_transitorio", duracao);
@@ -342,6 +350,15 @@ async fn buscar_com_retentativas(
                 esperar(estado, retentativas, "search", &motivo).await;
             }
         }
+    }
+}
+
+/// Grava no span do `llm.call` só o código HTTP e a categoria fixa do erro, nunca o texto
+/// do provedor. Sem código (rede, formato), o campo fica vazio.
+fn registrar_erro(span: &tracing::Span, erro: &ErroModelo) {
+    span.record("llm.erro_categoria", erro.categoria());
+    if let Some(codigo) = erro.codigo_http() {
+        span.record("llm.http_status", u64::from(codigo));
     }
 }
 

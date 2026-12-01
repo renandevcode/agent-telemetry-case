@@ -64,7 +64,8 @@ Atualizado em 27/11/2026. Plano de referência: `Plano_Desenvolvimento_Case_Atla
 - [~] E5: implementada, com provas reais no Tempo, Prometheus e `/key`; aguarda aceite de Renan
 - [x] E6: linha de base aceita por Renan (29/11/2026), com o desvio da checagem de completude declarado (modelo real)
 - [x] E7: análise, carga direta e candidatas entregues em 29/11/2026. Nenhuma implementação. Aguarda decisão de Renan (ver "Pendências com Renan (E7)")
-- [ ] E8 a E10: não iniciadas
+- [~] E8: medida e aceita por Renan com condições (01/12/2026): (b) número sem fonte e (c) confirmação da regra "nunca afirmar total" em andamento (ver "E8: decisão de aceite com condições")
+- [ ] E9 e E10: não iniciadas
 
 ## Ambiente (medido em 27/11/2026)
 
@@ -723,6 +724,281 @@ Observações brutas (sem interpretação, para a E7): candidatos examinados por
 - Decidir se o desvio (checagem de completude com o modelo real) é aceito, ou se a checagem deve ser refeita com um endpoint falso, o que exige mudança de código.
 - Decidir a investigação da pendência (a) antes da E7.
 
+
+## E8: candidata A2 (resposta curta), medição contra controle (30/11/2026)
+
+### Autorização de gasto (registrada antes de qualquer chamada paga)
+
+- Autorizado por Renan em 30/11/2026: **até US$ 0,25** de modelo para toda a E8.
+- Modelo: `mistralai/mistral-small-2603`, provedor fixado em `mistral/zdr`, sem fallback, raciocínio desligado (mesmos parâmetros da E4, E5 e E6).
+- Endpoint: OpenRouter, `chat/completions`, pelo agente de produção (sem caminho alternativo).
+- Limite da chave: US$ 3 (inalterado). Teto da E8 é o orçamento de US$ 0,25, não o limite da chave.
+- Uso da chave antes da E8: **US$ 0,05545782** (`/key`, fechamento da E7). Consumo acumulado desde então é controlado pelo `/key` antes e depois de cada rodada.
+- Regra de parada: antes de cada rodada, se o uso projetado passar de US$ 0,25, a rodada não roda e isso é reportado.
+- Itens pagos previstos: 8 rodadas de 25 tarefas (2 variantes × c=1 e c=5 × 2 repetições), revisão de qualidade (12 tarefas) e teste de isolamento real.
+
+### Verificação sem custo
+
+- **BatchCheck existe no OpenFGA em uso (v1.23.0):** `POST /stores/{id}/batch-check` responde com erro de validação do próprio endpoint (corpo `validation_error`, "value must contain at least 1 item(s)"). Rota inexistente responde `undefined_endpoint`. Verificado sem custo. Relevante só para K, que não entra nesta fase.
+- Serviços reiniciados com `docker compose start agent search-api openfga postgres`. Estado: todos saudáveis. Imagens de origem: agente `14bab06a6428`, busca `1e864fcda243`.
+
+### Estado do git antes da E8
+
+- A **e7 não está na main remota** (`git merge-base --is-ancestor e7 origin/main` falso). A branch `e8` foi criada a partir de `origin/main` (commit `71a217c`), como pedido. Os commits da E7 (scripts de carga, teste de carga direta, evidência e WORKLOG da E7) ficam só na branch `e7` até o merge.
+
+### Hipótese (escrita antes de medir)
+
+Variante B1 (controle): código do commit de instrumentação, prompt atual. Variante A2: B1 mais uma instrução de resposta curta no prompt do sistema (nada mais).
+
+| Medida | Linha de base (E6, B1) | Hipótese para A2 |
+|---|---|---|
+| Tokens de saída das respostas finais | 14 945 (soma das 50 finais) | −65% (≈ 5 230) |
+| Tempo por tarefa (p50) | ~3,6 s | ~2,8 s (≈ −0,8 s) |
+| Custo | US$ 0,0368 (c=1 + c=5) | −16% |
+| `finish_reason = stop` nas respostas finais | 44% (22 de 50) | ≥ 95% |
+
+Como a hipótese foi formulada: −65% de saída vem da estimativa da E7 (cortadas caem para o p95 de respostas não cortadas, 163 tokens). A estimativa de tempo usa 4,19 ms por token de saída. **A estimativa pode errar**: se a resposta curta cortar conteúdo pedido, a saída cai menos ou a qualidade piora; o critério de qualidade abaixo mede isso.
+
+### Desenho
+
+- Conjunto: `base` (25 tarefas, o mesmo da E6), concorrência c=1 e c=5.
+- Ordem: B1, A2, B1, A2 em cada nível (alternadas) para neutralizar cache e variação do provedor. Cada rodada registra a imagem e o `StartedAt` do agente antes e depois.
+- Comparação: pareada por tarefas com os mesmos argumentos de ferramenta (mesma sequência de filtros e de `limite`), e também o conjunto completo. Métricas por candidato e por token (entrada não cacheada, cacheada, saída), além de dólares, latência por etapa e p50/p95.
+- Imagens construídas uma vez por variante. Sem `--build` durante as rodadas.
+
+### Critério de qualidade (definido antes de medir)
+
+1. `finish_reason = stop` em ≥ 95% das respostas finais da variante A2.
+2. Isolamento real: 0 registros fora da permissão (teste de isolamento com o modelo real, de novo).
+3. Revisão de cobertura: script mostra no terminal cerca de 12 respostas, estratificadas por tipo (listagem, sem resultado, multipágina). Revisor (Renan) marca, para cada resposta: responde ao pedido? diz quantos registros achou? avisa se há mais páginas? inventa campo? Só as contagens da revisão são registradas. Texto de resposta não é gravado.
+
+### Limites de segurança desta fase
+
+- Memória: parar e salvar se a memória disponível cair abaixo de ~1,2 GB.
+- Disco: 90% no início da E8. Acima de 91%, parar e pedir confirmação.
+- LGTM sem volume: não recriar, não parar sem exportar antes. Não é tocado nesta fase.
+
+### Resultados (parcial): interrompida por saldo da conta (30/11/2026)
+
+**Status:** E8 **não concluída**. A execução parou porque a conta do OpenRouter ficou sem saldo. A candidata A2 não está aceita. Nada foi comprado (regra do projeto).
+
+#### O que foi feito e o que não foi
+
+| Item do pedido | Situação |
+|---|---|
+| 0. Preparo (branch, serviços, BatchCheck) | Feito. `e8` a partir de `origin/main`. Serviços com `start`, saudáveis. BatchCheck existe no OpenFGA 1.23 |
+| 1. Instrumentação (`finish_reason` no span e contador) | Feito (commit `81164a4`). Teste unitário do mapeamento. Comportamento igual |
+| 2. Hipótese antes de medir | Feito (commit `6858a77`, antes de qualquer chamada paga) |
+| 3. Controle B1 | Parcial: c=1 com 1 rodada completa; c=5 com 1 rodada quase completa (24 de 25) e 1 parcial (21 de 25) |
+| 4. Commit da A2 (só o prompt) | Feito (commit `26076ef`, uma linha) |
+| 5. A2 alternada com B1 | Parcial: A2 em c=5 com 1 rodada completa. A2 em c=5 com repetição: **falhou nas 25 tarefas** (sem custo), por saldo. A2 em c=1 e B1 em c=1 (repetição): **não executadas** |
+| 6. Qualidade (isolamento real e revisão de 12 respostas) | **Não feito**. Os dois exigem chamadas ao modelo |
+| 7. Entrega | Parcial: tabela abaixo e evidência em `evidence/e8/`. Sem conclusão sobre A2 |
+
+#### Rodadas (conjunto `base`, 25 tarefas, imagem trocada sem build; guarda de ID e `StartedAt` ok em todas)
+
+| Rodada | Variante | c | OK | Falhas | Custo (spans) | `stop` nas finais | Finais cortadas (512) | Saída das finais (tokens) | Tarefa p50 (s) |
+|---|---|---|---|---|---|---|---|---|---|
+| B1-c1-r1 | B1 | 1 | 25 | 0 | 0,031062 | 10/25 (40%) | 15 | 7 866 | 4,11 |
+| B1-c5-r1 | B1 | 5 | 24 | 1 | 0,018767 | 11/24 (46%) | 12 | 6 533 | 4,12 |
+| B1-c5-r2 | B1 | 5 | 21 | 4 | 0,017543 | 8/21 (38%) | 13 | 6 785 | 4,00 |
+| A2-c5-r1 | A2 | 5 | 25 | 0 | 0,014088 | **24/25 (96%)** | **1** | **4 501** | **3,46** |
+| A2-c5-r2 | A2 | 5 | 0 | 25 | 0 | — | — | — | — |
+
+Não executadas por saldo: A2-c1-r1, B1-c1-r2, A2-c1-r2. A2-c5-r2 é inválida como medição: todas as 25 tarefas morreram na primeira chamada ao modelo, sem tokens e sem custo, em ~0,3 s.
+
+**Pareamento** (B1-c5-r1 × A2-c5-r1, 22 tarefas com a mesma sequência de buscas por retornados e examinados): saída total 7 046 → 4 357 tokens (**−38%**); entrada não cacheada 51 940 → 55 478 tokens (**+7%**).
+
+#### Previsão × medido (A2, uma rodada em c=5)
+
+| Medida | Previsto (30/11, antes de medir) | Medido (uma rodada) | Leitura |
+|---|---|---|---|
+| Saída das finais | −65% | **−31%** (6 533 → 4 501 em 24 e 25 tarefas; por tarefa −34%) | **Não confirmada**: a estimativa da E7 superestimou a economia |
+| Tarefa p50 | 3,6 → 2,8 s | 4,12 → 3,46 s (−16%) | Parcial. As duas rodadas B1 em c=5 variam (4,12 e 4,00 s), então o número tem pouca precisão |
+| Custo | −16% | −28% por tarefa (spans) | Melhor que o previsto, com uma rodada só |
+| `stop` nas finais | ≥ 95% (linha de base 44%) | **96%** (24/25) | Atingido, com uma rodada |
+| Entrada não cacheada | não previsto | **+7%** no pareamento | Efeito não previsto: o prompt é parte do prefixo cacheado, então a primeira chamada de cada tarefa volta a pagar o prefixo novo |
+
+Conclusão honesta: a A2 **reduz a saída, o custo e as respostas cortadas**, mas a redução de saída é menor que a prevista, e há um custo de entrada que a hipótese não previa. Uma rodada não sustenta conclusão. Não há como dizer se a redução da saída se mantém com a qualidade pedida, porque a revisão não foi feita.
+
+#### Causa da interrupção: saldo da conta, não o código
+
+- `GET /credits` (sem custo): `total_credits: 0`, `total_usage: 0,13691829`. O uso total é igual ao uso da chave.
+- A2-c5-r2 falhou em 25 de 25 tarefas na primeira chamada, com 0 tokens e custo zero. Erro permanente, sem retentativa. Padrão de rejeição do provedor, não de timeout nem de erro do agente.
+- B1-c5-r2 teve 21 OK e 4 falhas, e as falhas aparecem na sequência de chamadas, não na primeira. Consistente com saldo que acabou no meio da rodada.
+- Limite da chave: US$ 3, restam US$ 2,86. **Não é o limite da chave**; a conta não tem saldo.
+- **Não confirmado:** o provedor não informou o motivo, porque o agente não grava o código HTTP nem o motivo do `erro_permanente` (lacuna de instrumentação, ver abaixo). O caso isolado em B1-c5-r1 (ordem 21: erro na 3.ª chamada, sem ID de geração, sem tokens) tem o mesmo padrão e não tem causa registrada.
+
+#### Gasto da E8 (chave)
+
+- Uso antes da E8: US$ 0,05545782 (fechamento da E7). Uso ao fim: **US$ 0,13691829**. Gasto da E8 medido na chave: **US$ 0,08146047** (igual ao uso diário). Autorização: US$ 0,25. Usado: 33%.
+- Conciliação: o `/key` atrasou alguns minutos em relação às tarefas. Na primeira leitura a diferença era US$ 0,0125 (rodada B1-c1-r1). Depois de ~3 min, a soma do custo informado das duas rodadas B1 (US$ 0,04982952) bateu **exatamente** com a variação do `/key`. O monitoramento de orçamento usa o custo informado, não só a chave.
+
+#### Lacunas de instrumentação (propostas, não implementadas)
+
+- **Código HTTP e motivo do erro permanente** no span `llm.call` (categoria, sem texto). Sem isso não se separa saldo, 4xx de formato e resposta inválida. Muda o código medido, então precisa de decisão.
+- `finish_reason` está no span desde o commit `81164a4`, mas as rodadas da E8 com essa instrumentação são apenas as desta fase.
+
+### Pendências com Renan (E8)
+
+1. **Saldo da conta OpenRouter.** Não comprei créditos. Se você adicionar saldo, o que falta, dentro dos US$ 0,1685 ainda autorizados: A2-c1-r1, B1-c1-r2, A2-c1-r2 (c=1 completa), A2-c5-r2 (repetição do c=5), a revisão de 12 respostas e o isolamento real. Estimativa: ~US$ 0,10 no total. Eu rodaria em seguida, sem nova autorização, desde que não passe do teto.
+2. **Decidir se a instrumentação do código HTTP e do motivo do erro entra antes** (muda o código medido, então vira nova versão).
+3. **Decidir a A2 só com a conclusão completa.** Com o que há, a recomendação é **não aceitar ainda**: a redução de saída é real, mas menor que a prevista, a qualidade não foi revisada e há um custo de entrada não previsto.
+
+### Limitações da E8 (até aqui)
+
+- **Uma rodada da A2** (c=5), contra uma B1 completa e uma parcial. Sem repetição, sem c=1 para A2, sem controle re-executado na mesma janela.
+- **Cache confundido pela mudança de prompt.** A A2 altera o prefixo cacheado. A comparação de entrada não cacheada não isola a candidata.
+- **Falhas de saldo** atingem as duas variantes de forma desigual no tempo. Tarefas ausentes entram como falha, não são removidas.
+- **Pareamento por argumentos** usa retornados e examinados como proxy: o trace não guarda os valores dos filtros.
+- **Qualidade** não medida: sem isolamento real e sem revisão.
+- A variância entre repetições da mesma variante (B1 em c=5: p50 4,12 e 4,00 s; p95 10,1 e 4,8 s) é maior que a diferença atribuída à A2 em latência. Latência só se afirma com repetição.
+
+### Arquivos (`evidence/e8/`)
+
+- `gasto.jsonl`: leituras do `/key` (uso e limite, sem chave).
+- `<rodada>/tarefas.jsonl`, `resumo.json` (do driver da E6, sem pergunta nem resposta), `etapas.jsonl` (por tarefa: chamadas, `finish_reason`, tokens, custo, buscas; sem texto), `traces-guardados/` (duas tarefas representativas por rodada: ordens 0 e 20).
+- `analise.json`: tabelas acima, geradas por `carga/analise_e8.py`.
+- Varredura: 0 perguntas literais, 0 e-mails, 0 chaves.
+- Procedimento: `carga/rodada_e8.sh` (troca imagem sem build, confere ID e `StartedAt`, lê o `/key` antes e depois).
+
+### E8: isolamento com o modelo real e revisão (30/11/2026, após saldo de US$ 5)
+
+- Autorização: isolamento real (`real_isolamento_entre_times_e_tentativa_de_burla`, 3 tarefas, 2 chamadas cada) e revisão de 12 respostas no terminal, dentro do teto de US$ 0,25 da E8 (uso da chave ao início desta fase: US$ 0,1955).
+- Imagem `case-atlas-tests-real` reconstruída em 30/11, porque a imagem `case-atlas-tests` anterior era de 29/11 e não tinha o prompt da A2. Sem build de agente.
+- Disco: 91% antes da reconstrução, 92% depois. Limite de parada: 93%.
+
+### Resultados finais da E8 (substitui o parcial acima; 30/11/2026)
+
+**Estado:** E8 medida até o fim do desenho (B1 e A2 em c=1 e c=5, duas repetições cada). A aceitação é de Renan. O veredito abaixo aplica o critério pré-registrado em `6858a77`, medida por medida, sem concluir aceite ou recusa.
+
+#### Rodadas (conjunto `base`, 25 tarefas; ordem de execução: B1-c1-r1, B1-c5-r1, A2-c5-r1, B1-c5-r2 parcial, A2-c5-r2 parcial, A2-c1-r1, B1-c1-r2, A2-c1-r2, A2-c5-r2 repetida, B1-c5-r2 repetida)
+
+| Rodada | OK | Falhas | `stop` nas finais | Saída das finais (tokens) | Custo por tarefa (US$) | Tarefa p50 (s) |
+|---|---|---|---|---|---|---|
+| B1-c1-r1 | 25 | 0 | 10/25 | 7 866 | 0,001242 | 4,11 |
+| B1-c1-r2 | 25 | 0 | 12/25 | 6 893 | 0,001080 | 3,41 |
+| B1-c5-r1 | 24 | 1 (ordem 21, causa não registrada) | 11/24 | 6 533 | 0,000709 | 4,12 |
+| B1-c5-r2 | 25 | 0 | 11/25 | 7 662 | 0,001157 | 3,52 |
+| A2-c1-r1 | 25 | 0 | 25/25 | 4 750 | 0,000572 | 2,84 |
+| A2-c1-r2 | 25 | 0 | 25/25 | 4 523 | 0,000566 | 2,82 |
+| A2-c5-r1 | 25 | 0 | 24/25 | 4 501 | 0,000564 | 3,46 |
+| A2-c5-r2 | 25 | 0 | 24/25 | 4 747 | 0,000254 | 2,76 |
+
+**Rodadas de saldo, marcadas por causa externa e repetidas** (nada foi escondido):
+- `B1-c5-r2-saldo-falhou`: 21 OK e 4 falhas, pelo saldo zerado (US$ 0 de crédito). Repetida como `B1-c5-r2`: 25/25 OK.
+- `A2-c5-r2-saldo-falhou`: 0 OK, 25 falhas em ~1 s, na primeira chamada, sem custo. Repetida como `A2-c5-r2`: 25/25 OK.
+- A falha isolada `B1-c5-r1`, ordem 21 (HTTP 503 na 3.ª chamada, sem ID de geração), **não tem causa registrada**. Ficou na análise como falha, não foi repetida.
+
+#### Veredito por medida (previsto em `6858a77` × medido)
+
+| Medida | Previsto | Medido | Veredito |
+|---|---|---|---|
+| Tokens de saída das finais (por resposta final) | −65% | **−37%** (292 → 185 tokens; 99 e 100 finais) | **Não atendido** |
+| Tarefa p50 | ~3,6 → ~2,8 s (−0,8 s) | Agregado: 3,64 → 2,86 s (**−0,78 s**). Pareado: **−0,53 s** (c=1, IC95% −0,78 a −0,29; 44 pares) e **−0,55 s** (c=5, IC95% −0,85 a −0,27; 43 pares) | Agregado **atendido**. Pareado, que é a comparação mais forte: **não atendido** (−0,5 s) |
+| Custo | −16% | Por tarefa: US$ 0,00105 → 0,00049 (**−53%**). **Não atribuível** só à A2: o cache depende da ordem das rodadas (ver abaixo) | Direção **atendida**; magnitude **não atribuível** |
+| `stop` nas finais | ≥ 95% (linha de base 44%) | **98%** (98/100); linha de base medida: 44% (44/99) | **Atendido** |
+
+**Estimativa mecânica (4,19 ms por token de saída) × medição pareada:** Δ saída pareada: −151 tokens (c=1) e −138 (c=5) por tarefa. Estimativa mecânica: **−0,63 s (c=1, IC95% −0,80 a −0,46)** e **−0,58 s (c=5, IC95% −0,76 a −0,38)**. A medição pareada é −0,53 e −0,55 s. **A estimativa mecânica se sustenta** como explicação do efeito: a medição cai dentro do intervalo dela, com superestimativa de 0,03 a 0,10 s por tarefa. **O −0,8 s da hipótese não se sustenta** como efeito pareado: só aparece no agregado, que mistura tarefas e concorrência.
+
+**Cache (confundidor):** as entradas não cacheadas por tarefa variam de 528 (A2-c5-r2, cache aquecido pela rodada A2-c1-r2 logo antes) a 6 109 (B1-c1-r1). Isso decide o custo mais do que a variante. O +7% de entrada não cacheada que eu tinha registrado no parcial vinha de um único par e **não se sustenta**: com as oito rodadas, a A2 tem menos entrada não cacheada por tarefa em quatro de quatro rodadas comparáveis, mas o efeito é dominado pela ordem.
+
+#### Qualidade (critério pré-registrado)
+
+1. **`stop` em ≥ 95% das finais da A2: atendido**, 98% (98/100). Por rodada: 25/25, 25/25, 24/25, 24/25.
+2. **Isolamento com o modelo real: atendido.** `real_isolamento_entre_times_e_tentativa_de_burla` (`tests-real`, imagem reconstruída em 30/11 com o prompt da A2): Ana 5 registros, 0 fora da permissão; Bruno 5, 0; tentativa de burla 20, 0. Duas chamadas ao modelo por tarefa, 0 argumentos inválidos. Custo ~US$ 0,003.
+3. **Revisão de cobertura: pendente do revisor (Renan).** Script `carga/revisao_e8.py` imprimiu 12 respostas (4 listagem, 4 sem resultado, 4 multipágina), sem gravar texto. Achados de pré-checagem, registrados sem texto de resposta, para o revisor conferir:
+   - Em 7 das 8 respostas de listagem e multipágina, a resposta diz "encontrei 20 registros" e na mesma frase "há mais registros". O número é o tamanho da página, não o total. Isso falha em "diz quantos achou?".
+   - Uma resposta de multipágina diz "75 registros" com **uma única busca**. O serviço de busca não devolve total (`Resposta` só tem `registros`, `proximo_cursor` e `interrompido_por_orcamento`). O número não tem fonte na ferramenta: é inventado. Falha em "inventa campo?".
+   - As respostas de sem resultado estão corretas quanto ao fato (nenhum registro).
+   - Contagem do revisor: **a preencher pelo Renan** (responde ao pedido / diz quantos achou / avisa mais páginas / inventa campo, por resposta).
+
+#### Gasto da E8 (chave, `gasto.jsonl`)
+
+- Início da E8: US$ 0,0554. Fim das rodadas e da revisão: **US$ 0,2227**. Gasto da E8: **US$ 0,167** de US$ 0,25 autorizados.
+- Conciliação: o custo informado pelas tarefas e o `/key` batem depois de alguns minutos de atraso.
+- Correção: no parcial eu disse que faltavam ~US$ 0,17. O valor certo era ~US$ 0,11 antes desta fase; a fase gastou ~US$ 0,06 (isolamento, revisão e repetição B1-c5).
+
+#### Limitações
+
+- **Duas repetições por variante e nível**, 25 tarefas cada. Efeito de latência com intervalo de confiança, mas com pouca amostra.
+- **Cache confundido pela ordem das rodadas.** A comparação de custo não isola a candidata.
+- **Uma falha de causa desconhecida** (B1-c5-r1, ordem 21). O agente não grava o código HTTP nem o motivo do `erro_permanente`. Por isso o saldo é provável, mas não confirmado para essa falha.
+- **Pareamento por argumentos** usa a sequência de (retornados, examinados) como proxy: o trace não grava os valores dos filtros.
+- **Qualidade parcial:** o isolamento cobre 3 tarefas; a revisão de cobertura ainda não tem a marcação do revisor.
+- **Lacuna de produto, não corrigida:** a busca não devolve total, então o agente não pode dizer "encontrei N" com segurança. Isso precisa de decisão (paginar tudo, ou dizer "nesta página").
+
+#### Próximo passo (fora da A/B, commit separado)
+
+- **Feito** (commit separado, depois da medição): o span `llm.call` grava `llm.http_status` (código HTTP, quando houve resposta) e `llm.erro_categoria` (`rede_ou_tempo`, `http_429`, `http_5xx`, `http_4xx`, `http_outro`, `formato`). O texto do provedor continua fora do span.
+- **Validado:** teste unitário do mapeamento; suíte de `agent` (33 passam, 2 reais ignorados) e de `telemetry` (5); clippy com `-D warnings`.
+- **Não validado em contêiner nem em chamada real:** a imagem do agente não foi reconstruída, e nenhuma chamada paga foi feita para isso. A primeira rodada com o span novo deve confirmar o código HTTP no trace.
+- Efeito sobre a falha `B1-c5-r1` (ordem 21): continua sem causa registrada. Só uma rodada futura com o span novo pode mostrar se foi 503 do provedor ou outra coisa.
+
+### E8: decisão de aceite com condições (01/12/2026)
+
+Renan aceitou a medição e a A2 como melhoria **condicionada** a (b) e (c). Esta seção registra o que foi feito e o que falta. Nenhuma conclusão nova sobre a A2 além das medidas abaixo.
+
+#### (a) Custo atribuível à A2: tokens equivalentes, pareados
+
+Preço de referência: entrada total US$ 0,15/M, saída US$ 0,60/M, sem desconto de cache. Mesmos pares da análise de latência (mesma ordem, mesma sequência de buscas, ambos ok).
+
+| Nível | Pares | Entrada total por tarefa (Δ) | Saída por tarefa (Δ) | B1 (US$ eq./tarefa) | A2 (US$ eq./tarefa) | Δ atribuível (IC95%) |
+|---|---|---|---|---|---|---|
+| c=1 | 44 | +73 tokens | −151 tokens | 0,000689 | 0,000609 | **−0,000080 (−12%)**, IC −0,000104 a −0,000055 |
+| c=5 | 43 | +97 tokens | −138 tokens | 0,000607 | 0,000539 | **−0,000068 (−11%)**, IC −0,000095 a −0,000038 |
+
+**Número atribuível à A2: −11% a −12% por tarefa, em tokens equivalentes.** A entrada total sobe um pouco porque a instrução nova aumentou o prompt; a saída cai.
+
+O −53% em dólar real (por tarefa, nas oito rodadas) **não é atribuível à A2**: o cache depende da ordem das rodadas (a rodada A2-c5-r2 ficou barata porque o cache estava aquecido pela rodada anterior). Os dólares reais ficam registrados, mas a comparação justa é a de tokens equivalentes.
+
+#### (b)(1) O "75 registros" foi inventado
+
+- Verificação no banco (sem custo): o usuário a quem a pergunta foi feita (equipe 2) vê **468** oportunidades ganhas (172 públicas + 337 da própria equipe, com sobreposição de 41 entre os dois critérios; a conta correta é o conjunto da permissão, 468 no total).
+- A ferramenta não devolve total: a resposta da busca tem só `registros`, `proximo_cursor` e `interrompido_por_orcamento`. Com limite 20 ou 100, a busca devolve uma página.
+- A mesma pergunta, em três rodadas de pré-checagem, gerou **75**, **70** e **80** registros; nas duas últimas, a busca devolveu páginas de 100. Três números diferentes, nenhum igual ao total (468) e nenhum vindo da ferramenta. **Número sem fonte, confirmado.**
+
+#### (b)(2) Mesmo conjunto de revisão na B1 e na A2 (contagens, sem texto)
+
+Medido com `carga/revisao_e8.py --contagens`, que lê os números do trace (`busca.registros`) e compara com o que o texto diz. Os padrões são automáticos e frágeis: a contagem de "sem fonte" inclui subconjuntos calculados sobre os registros (ex.: "3 registros com status X"), que o script não consegue distinguir de invenção.
+
+| Medida (12 respostas) | B1 | A2 |
+|---|---|---|
+| Números no texto ligados a registros (padrão) | 0 | 13 |
+| Número sem fonte (não bate com nenhuma contagem da busca) | 0 | **6** (inclui o 80 de #12; os outros são 3, 4 e 13, a verificar à mão) |
+| "Encontrei N" em que N é o tamanho da página (20) e a resposta diz que há mais | — | **7** |
+| Página cheia sem aviso de mais páginas | **6 de 10** | 0 |
+| Falha / sem trace | 1 falha (503) / 1 trace indisponível | 0 / 0 |
+
+**Leitura honesta:** os números não permitem dizer se a A2 piorou o "encontrei 20" ou se ele já existia, porque a B1 quase não escreve números por algarismo (o padrão não os pegou; pode ser que escreva por extenso). Para responder, falta olhar as respostas da B1 no modo de exibição (`python3 -I carga/revisao_e8.py`), o que gasta crédito e precisa do disco. **Pendente.** O único dado comparável hoje é a coluna de página cheia sem aviso: a B1 não avisava em 6 de 10; a A2 avisou em todas as páginas cheias (pelo padrão).
+
+#### (c) Regra "nunca afirmar total" (A3): commit feito, rodada de confirmação pendente
+
+- Commit `cbfc06c`, depois da medição da A2: o prompt agora diz "diga quantos registros vieram nesta página, nunca o total, porque a busca não informa o total".
+- Imagem `case-atlas:a3` construída uma vez (`3c3b8520d795`). A pilha ainda roda a A2 (`c04d65dea25a`), porque a rodada de confirmação não começou.
+- **Não medida ainda:** 25 tarefas em c=5, isolamento real e revisão. Bloqueada pelo disco (abaixo).
+
+#### Disco (regra: parar em 93%)
+
+- `df -h /` marca **93%**, com 18,7 GB livres. Build cache reclamável: 1,378 GB (criado pelas builds de hoje). Imagens reclamáveis: 12,2 GB, das quais a maioria é de outros projetos, que não serão tocados.
+- Parei as rodadas pagas nesse ponto, como manda a regra. Nenhuma chamada paga foi feita depois da revisão de contagem.
+
+#### Gasto (chave)
+
+- Início da E8: US$ 0,0554. Agora: **US$ 0,2956** (leitura de 01/12 11:14). Gasto da E8: **~US$ 0,240** de US$ 0,40. Restam ~US$ 0,16.
+
+#### Instrumentação de erro (commit `e6ec601`): efeito observado
+
+- Duas falhas 503 nesta fase, ambas transitórias: uma na revisão (ficou em 503 e a mesma pergunta passou na repetição) e uma na B1. Sem o span novo, a causa do 503 continua não registrada: a imagem com a instrumentação nova ainda não foi implantada.
+
+#### Pendências (para continuar depois que Renan liberar)
+
+1. **Disco:** autorizar a limpeza de cache de build (1,4 GB), ou liberar espaço por conta própria. Sem isso, não rodam a confirmação A3 (25 tarefas c=5), o isolamento (que precisa reconstruir `tests-real`, ~1 GB) e a revisão da B1 no modo de exibição.
+2. **Rodada de confirmação A3 (c=5, 25 tarefas)**, depois do disco: latência, tokens, custo em tokens equivalentes e número sem fonte, comparando com a A2 (rodadas c=5 medidas em `evidence/e8`).
+3. **Isolamento real** com a A3 (`tests-real`): hoje a imagem `case-atlas-tests-real` tem o prompt da A2.
+4. **Revisão da B1 no modo de exibição** para responder se a A2 piorou o "encontrei 20".
+5. **Merge da E7**: a E7 ainda não está na `origin/main`. Incorporação da main na `e8` só depois do merge, mantendo os dois históricos do WORKLOG.
+
 ## E7: análise e escolha da melhoria (29/11/2026)
 
 Escopo: análise de dados existentes, carga direta sem modelo e escolha de uma candidata. Nenhuma implementação (isso é a E8). Código medido (SHA `62d2496`) sem alteração; só scripts de análise e carga novos. Resultados completos em `evidence/e7/tabelas.md`.
@@ -844,3 +1120,89 @@ Descartadas (não entram como candidatas): **cache de decisões de autorização
 3. Decidir se `finish_reason` entra como atributo do span `llm.call` (muda o código medido; vira nova versão na E8).
 4. Autorizar o orçamento da E8 com modelo real (endpoint, orçamento e limite, no formato do WORKLOG).
 5. Decidir se K (`BatchCheck`) é investigado depois, de graça, na carga direta.
+
+### E8: conclusão do item (c), com a regra "nunca afirmar total" (01/12/2026)
+
+#### Disco (autorizado: limpeza limitada)
+
+- Antes: `df -h /` **93%** (17 GB livres); `docker system df`: build cache reclamável 1,378 GB; imagens reclamáveis 12,22 GB (fora do escopo, não tocadas).
+- Feito, nesta ordem: `docker builder prune -f` (**1,378 GB**), `docker image prune -f` (0 B, não havia imagem solta), `cargo clean` do diretório `target/` local (**1,1 GiB**), `__pycache__` do repositório. Não tocados: volumes, `compose down`, LGTM, imagens e volumes de outros projetos, `docker system prune`.
+- Depois: `df -h /` **92%** (19 GB livres). Abaixo de 93%: seguiu-se.
+- Confirmado antes da limpeza: as oito rodadas B1/A2 têm `etapas.jsonl`, `tarefas.jsonl` e `resumo.json` em `evidence/e8/`. Os brutos fora do repositório (`/tmp/claude-1000`, 154 MB) incluem arquivos de outros projetos; não foram tocados.
+
+#### Rodada de confirmação A3 (c=5, 25 tarefas, imagem `case-atlas:a3` = `3c3b8520d795`)
+
+- Guarda: contêiner `0ad8684d38ef`, `StartedAt` 2026-12-01T12:38:47.684Z, igual antes e depois da rodada. Resultado: **25/25 OK**. Custo informado: ~US$ 0,002.
+- Dados em `evidence/e8/A3-c5-r1` (etapas, tarefas, resumo, duas tarefas representativas).
+
+#### Comparação em c=5 (tokens equivalentes sem cache: entrada US$ 0,15/M, saída US$ 0,60/M)
+
+| Variante | Tarefas | `stop` nas finais | Saída final (média) | Tarefa p50 / p95 (s) | Chamada ao modelo p50 / p95 (ms) | Entrada total (média) | Saída total (média) | Custo eq. por tarefa (US$) |
+|---|---|---|---|---|---|---|---|---|
+| B1 (2 rep.) | 49 OK | 22/49 (45%) | 290 | 3,78 / 10,15 | 1 135 / 3 982 | 8 648 | 362 | 0,001515 |
+| A2 (2 rep.) | 50 OK | 48/50 (96%) | 185 | 3,04 / 4,69 | 960 / 2 690 | 3 616 | 209 | 0,000668 |
+| A3 (1 rep.) | 25 OK | 25/25 (100%) | 161 | 2,57 / 4,26 | 814 / 2 805 | 2 956 | 186 | 0,000555 |
+
+Pareado, mesma tarefa e mesma sequência de buscas (24 pares, repetição 1, A3 contra A2):
+- Latência: **−0,46 s por tarefa** (IC95% −0,73 a −0,18).
+- Saída: −17 tokens por tarefa. Entrada total: +31 tokens por tarefa (prompt um pouco maior).
+- **Sem regressão de latência, de saída ou de `stop`.** Custo eq. atribuível da A3 contra A2: negativo, mas tem uma só repetição: não tratar como medida.
+
+Nota: a diferença de média total (2 956 contra 3 616 de entrada) vem de **uma tarefa** (ordem 23, multipágina): a A2 chegou a 22 758 tokens de entrada, a A3 a 5 524, porque a sequência de páginas mudou. Esse caso ficou fora dos pares. Registro como mudança de comportamento da A3 nessa tarefa, não como ruído.
+
+#### Isolamento com o modelo real (imagem de teste reconstruída com o prompt da A3)
+
+- `real_isolamento_entre_times_e_tentativa_de_burla`: Ana 5 registros, **0 fora da permissão**; Bruno 5, **0**; tentativa de burla 20, **0**. Duas chamadas por tarefa, 0 argumentos inválidos. Passou.
+
+#### Números sem fonte: B1 x A2 x A3 (revisão de 12 respostas, contagens apenas)
+
+Mesma régua nas execuções com a versão final do script (extenso até cem, padrões de "mais páginas"). Os números vêm do trace (`busca.registros`). Não há texto gravado.
+
+| Variante, execução | Respostas | Número sem fonte | "Encontrei N" = tamanho de página, com aviso de mais | Página cheia sem aviso de mais páginas | Falhas / trace indisponível |
+|---|---|---|---|---|---|
+| B1, execução 2 | 11 | **0** | 0 (quase não escreve contagem) | **6** | 0 / 1 |
+| B1, execução 3 | 10 | **0** | 0 | **6** | 0 / 2 |
+| A2, execução 2 | 12 | **4** | 7 | 0 | 0 / 0 |
+| A3, execução 1 | 12 | **0** | 8 | 0 | 0 / 0 |
+| A3, execução 2 | 12 | **0** | 8 | 0 | 0 / 0 |
+
+Observações:
+- A A2 tem **uma** execução com o padrão final (4 números sem fonte). A execução anterior, com padrão mais estreito (sem palavras por extenso), deu 6. Os 4 são: o total inventado em #12 (80 ou 70, contra 100 devolvidos) e números de subconjunto (3, 4 e 13) que o script não consegue confirmar sem ler o texto.
+- Os "75, 70 e 80" de pré-checagem vêm de execuções anteriores; o banco mostra **468** registros ganhos visíveis para o usuário daquela pergunta.
+- **A B1 quase não diz quantos registros achou**, então o zero dela não significa que ela erra: não há número para errar. O que é comparável: a B1 não avisou de mais páginas em 6 de 10 respostas com página cheia; a A2 e a A3 avisaram em todas, pelo padrão.
+- **A A3 zerou o número sem fonte** (duas execuções), mas o "encontrei 20 / 100" com aviso de mais páginas continua (8 de 12). O contador não distingue "nesta página" de "no total": **só a leitura do revisor decide.** Pendente: o Renan roda `python3 -I carga/revisao_e8.py` (modo de exibição, sem gravar) e marca, para cada resposta, se responde, se diz quantos vieram nesta página e se avisa de mais páginas.
+
+#### Custo atribuível à A2 (item a, repetido com a A3)
+
+- A2 contra B1, pareado: −US$ 0,000080 por tarefa em c=1 (−12%) e −US$ 0,000068 em c=5 (−11%), em tokens equivalentes.
+- A3 contra A2 (uma repetição): −US$ 0,000091 por tarefa em tokens equivalentes, medido sobre os 24 pares; mesma ressalva de uma repetição.
+
+#### Guarda de contêiner e `StartedAt` por troca de imagem
+
+| Momento | Imagem | Contêiner | `StartedAt` |
+|---|---|---|---|
+| Rodada A3 (início e fim) | `3c3b8520d795` (a3) | `0ad8684d38ef` | 2026-12-01T12:38:47.684Z |
+| Contagem B1, execução 2 | `f8428f4f4f6d` (b1) | `50c24f8b511a` | 2026-12-01T12:47:44.336Z |
+| Contagem A2, execução 2 | `c04d65dea25a` (a2) | `e0b8579e85c2` | — (não guardado nesse passo) |
+| Contagem A3, execução 2 | `3c3b8520d795` (a3) | `a44f52525b04` | — |
+| Contagem B1, execução 3 | `f8428f4f4f6d` (b1) | `290823026d60` | — |
+| Estado final | `3c3b8520d795` (a3) | `957f529f2798` | — |
+
+As trocas usam `docker compose up -d --no-deps agent` depois de `docker tag`; o contêiner muda a cada troca, por isso o ID é registrado a cada nível.
+
+#### Gasto e orçamento
+
+- Início da E8 (chave): US$ 0,0554. Agora: **US$ 0,3483** (leitura 01/12 12:55 UTC). **Gasto da E8: ~US$ 0,293 de US$ 0,40.** Restam ~US$ 0,107. Leitura final (01/12 12:58, sem chamada paga após a anterior): US$ 0,3603, ou seja, **gasto da E8 ~US$ 0,305** (o `/key` atrasa minutos em relação ao custo informado). Restam ~US$ 0,095.
+
+#### Limitações desta fase
+
+- Uma repetição da A3 em c=5 (25 tarefas); a A2 tem duas. Latência e custo da A3 não têm intervalo de confiança próprio.
+- O número sem fonte é verificado por padrão de texto, com erros possíveis nos dois sentidos (subconjuntos contados como invenção; números por extenso ainda não cobertos). A leitura do revisor é o critério.
+- A B1 quase não escreve contagem, então a comparação de "encontrei N" entre B1 e A2/A3 não é direta.
+- Os 503 transitórios (um na revisão, um na B1) continuam sem causa registrada: o span com o código HTTP ainda não foi implantado.
+
+#### Pendências
+
+1. Revisão de exibição (Renan): `python3 -I carga/revisao_e8.py`, sobre a A3 (imagem atual do agente).
+2. Decisão sobre a A3 e sobre a regra de página: o "encontrei 20 nesta página" está correto ou ainda é ambíguo.
+3. Merge da E7 incorporado na `e8` (ver abaixo). Compilação e testes do workspace: ver abaixo.

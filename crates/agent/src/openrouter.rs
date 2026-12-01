@@ -16,6 +16,8 @@ pub struct RespostaModelo {
     /// Ela volta ao histórico sem reescrita, para o tool_call_id bater.
     pub mensagem: Value,
     pub uso: Uso,
+    /// Motivo de término da geração, em conjunto fixo: stop, length, tool_calls ou outro.
+    pub motivo_fim: &'static str,
 }
 
 /// Uso de uma chamada. Todos os campos são opcionais porque o provedor pode omiti-los.
@@ -28,12 +30,37 @@ pub struct Uso {
     pub custo: Option<f64>,
 }
 
+/// Falha ao falar com o modelo. O texto (primeiro campo) pode trazer mensagem do provedor e
+/// fica só no resultado da tarefa. O span grava apenas o código HTTP (segundo campo, quando
+/// houve resposta) e a categoria fixa de `categoria()`.
 #[derive(Debug)]
 pub enum ErroModelo {
     /// Vale a pena tentar de novo: tempo esgotado, conexão, 429 ou 5xx.
-    Transitorio(String),
+    Transitorio(String, Option<u16>),
     /// Repetir não adianta: 4xx, resposta fora do formato, etc.
-    Permanente(String),
+    Permanente(String, Option<u16>),
+}
+
+impl ErroModelo {
+    /// Código HTTP da resposta do provedor. None quando não houve resposta (rede) ou o corpo
+    /// veio fora do formato.
+    pub fn codigo_http(&self) -> Option<u16> {
+        match self {
+            ErroModelo::Transitorio(_, codigo) | ErroModelo::Permanente(_, codigo) => *codigo,
+        }
+    }
+
+    /// Categoria fixa para o span. Nunca contém texto do provedor.
+    pub fn categoria(&self) -> &'static str {
+        match self {
+            ErroModelo::Transitorio(_, None) => "rede_ou_tempo",
+            ErroModelo::Transitorio(_, Some(429)) => "http_429",
+            ErroModelo::Transitorio(_, Some(_)) => "http_5xx",
+            ErroModelo::Permanente(_, None) => "formato",
+            ErroModelo::Permanente(_, Some(400..=499)) => "http_4xx",
+            ErroModelo::Permanente(_, Some(_)) => "http_outro",
+        }
+    }
 }
 
 /// Corpo da requisição. Os parâmetros de geração e o provedor são fixados aqui.
@@ -71,39 +98,52 @@ pub async fn chamar(
         .json(corpo)
         .send()
         .await;
-    let resposta = envio.map_err(|e| ErroModelo::Transitorio(rede::descrever_erro_rede(&e)))?;
+    let resposta =
+        envio.map_err(|e| ErroModelo::Transitorio(rede::descrever_erro_rede(&e), None))?;
 
     let status = resposta.status();
     if status.as_u16() == 429 || status.is_server_error() {
-        return Err(ErroModelo::Transitorio(format!(
-            "provedor respondeu {}",
-            status.as_u16()
-        )));
+        return Err(ErroModelo::Transitorio(
+            format!("provedor respondeu {}", status.as_u16()),
+            Some(status.as_u16()),
+        ));
     }
     if !status.is_success() {
-        return Err(ErroModelo::Permanente(format!(
-            "provedor respondeu {}",
-            status.as_u16()
-        )));
+        return Err(ErroModelo::Permanente(
+            format!("provedor respondeu {}", status.as_u16()),
+            Some(status.as_u16()),
+        ));
     }
 
     let json: Value = resposta.json().await.map_err(|e| {
         if e.is_decode() {
-            ErroModelo::Permanente("resposta não é JSON válido".into())
+            ErroModelo::Permanente("resposta não é JSON válido".into(), None)
         } else {
-            ErroModelo::Transitorio(rede::descrever_erro_rede(&e))
+            ErroModelo::Transitorio(rede::descrever_erro_rede(&e), None)
         }
     })?;
 
     let mensagem = json["choices"][0]["message"].clone();
     if mensagem.is_null() {
-        return Err(ErroModelo::Permanente("resposta sem mensagem".into()));
+        return Err(ErroModelo::Permanente("resposta sem mensagem".into(), None));
     }
     Ok(RespostaModelo {
         id: json["id"].as_str().map(str::to_string),
         mensagem,
         uso: ler_uso(&json["usage"]),
+        motivo_fim: motivo_fim(json["choices"][0]["finish_reason"].as_str()),
     })
+}
+
+// Conjunto fixo para o span e o contador: qualquer valor fora dos três conhecidos
+// (ou ausente) vira "outro". Assim nenhum texto livre do provedor vai à telemetria.
+pub fn motivo_fim(valor: Option<&str>) -> &'static str {
+    match valor {
+        Some("stop") => "stop",
+        Some("length") => "length",
+        Some("tool_calls") => "tool_calls",
+        _ => "outro",
+    }
 }
 
 // Campos ausentes viram None: `as_u64` e `as_f64` devolvem None para Null.
@@ -234,5 +274,46 @@ mod tests {
         assert_eq!(c["temperature"], 0);
         assert_eq!(c["seed"], 42);
         assert_eq!(c["tool_choice"], "auto");
+    }
+
+    #[test]
+    fn motivo_fim_so_usa_o_conjunto_fixo() {
+        assert_eq!(motivo_fim(Some("stop")), "stop");
+        assert_eq!(motivo_fim(Some("length")), "length");
+        assert_eq!(motivo_fim(Some("tool_calls")), "tool_calls");
+        assert_eq!(motivo_fim(Some("content_filter")), "outro");
+        assert_eq!(motivo_fim(Some("texto livre do provedor")), "outro");
+        assert_eq!(motivo_fim(None), "outro");
+    }
+
+    #[test]
+    fn categoria_do_erro_e_fixa_e_sem_texto_do_provedor() {
+        let texto = || "mensagem do provedor".to_string();
+        assert_eq!(
+            ErroModelo::Transitorio(texto(), Some(429)).categoria(),
+            "http_429"
+        );
+        assert_eq!(
+            ErroModelo::Transitorio(texto(), Some(503)).categoria(),
+            "http_5xx"
+        );
+        assert_eq!(
+            ErroModelo::Transitorio(texto(), None).categoria(),
+            "rede_ou_tempo"
+        );
+        assert_eq!(
+            ErroModelo::Permanente(texto(), Some(401)).categoria(),
+            "http_4xx"
+        );
+        assert_eq!(
+            ErroModelo::Permanente(texto(), Some(302)).categoria(),
+            "http_outro"
+        );
+        assert_eq!(ErroModelo::Permanente(texto(), None).categoria(), "formato");
+        assert_eq!(
+            ErroModelo::Permanente(texto(), Some(401)).codigo_http(),
+            Some(401)
+        );
+        assert_eq!(ErroModelo::Transitorio(texto(), None).codigo_http(), None);
     }
 }

@@ -1,0 +1,113 @@
+{
+ "B1": {
+  "rodadas": [
+   "B1-c1-r1",
+   "B1-c1-r2",
+   "B1-c5-r1",
+   "B1-c5-r2"
+  ],
+  "tarefas_por_status": {
+   "ok": 99,
+   "falha_dependencia": 1
+  },
+  "entrada_nao_cacheada": 502407,
+  "entrada_cacheada": 475968,
+  "saida": 36477,
+  "custo_usd_spans": 0.10402002,
+  "finais": 99,
+  "finais_stop": 44,
+  "finais_stop_fracao": 0.4444,
+  "finais_truncadas": 54,
+  "llm_ms_p50": 1132.6,
+  "llm_ms_p95": 3453.9,
+  "tarefa_p50_s": 3.64,
+  "tarefa_p95_s": 10.628
+ },
+ "A2": {
+  "rodadas": [
+   "A2-c1-r1",
+   "A2-c1-r2",
+   "A2-c5-r1",
+   "A2-c5-r2"
+  ],
+  "tarefas_por_status": {
+   "ok": 100
+  },
+  "entrada_nao_cacheada": 229095,
+  "entrada_cacheada": 132480,
+  "saida": 20872,
+  "custo_usd_spans": 0.04887465,
+  "finais": 100,
+  "finais_stop": 98,
+  "finais_stop_fracao": 0.98,
+  "finais_truncadas": 2,
+  "llm_ms_p50": 946.1,
+  "llm_ms_p95": 2633.4,
+  "tarefa_p50_s": 2.858,
+  "tarefa_p95_s": 4.694
+ },
+ "pareadas_c1": {
+  "pares": 44,
+  "d_dur_media_s": -0.5326,
+  "d_dur_media_ic95": [
+   -0.780029545,
+   -0.285463636
+  ],
+  "d_dur_mediana_s": -0.5475,
+  "d_dur_mediana_ic95": [
+   -0.80055,
+   -0.2487
+  ],
+  "d_saida_media_tokens": -150.8,
+  "mecanica_media_s": -0.6316,
+  "mecanica_media_ic95": [
+   -0.802956364,
+   -0.458995455
+  ]
+ },
+ "pareadas_c5": {
+  "pares": 43,
+  "d_dur_media_s": -0.553,
+  "d_dur_media_ic95": [
+   -0.846306977,
+   -0.268318605
+  ],
+  "d_dur_mediana_s": -0.4075,
+  "d_dur_mediana_ic95": [
+   -0.7556,
+   -0.2477
+  ],
+  "d_saida_media_tokens": -137.7,
+  "mecanica_media_s": -0.5769,
+  "mecanica_media_ic95": [
+   -0.756343721,
+   -0.382946512
+  ]
+ },
+ "custo_equivalente_c1": {
+  "pares": 44,
+  "entrada_total_media_b1": 11092.4,
+  "d_entrada_media_tokens": 72.5,
+  "d_saida_media_tokens": -150.8,
+  "d_eq_usd_media_por_tarefa": -7.96e-05,
+  "d_eq_usd_ic95": [
+   -0.000104114,
+   -5.473e-05
+  ],
+  "b1_eq_usd_media_por_tarefa": 0.0006889,
+  "a2_eq_usd_media_por_tarefa": 0.0006093
+ },
+ "custo_equivalente_c5": {
+  "pares": 43,
+  "entrada_total_media_b1": 8710.7,
+  "d_entrada_media_tokens": 97.1,
+  "d_saida_media_tokens": -137.7,
+  "d_eq_usd_media_por_tarefa": -6.8e-05,
+  "d_eq_usd_ic95": [
+   -9.4995e-05,
+   -3.7978e-05
+  ],
+  "b1_eq_usd_media_por_tarefa": 0.0006069,
+  "a2_eq_usd_media_por_tarefa": 0.0005389
+ }
+}

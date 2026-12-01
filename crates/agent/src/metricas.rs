@@ -16,6 +16,7 @@ struct Instrumentos {
     llm_duracao: Histogram<f64>,
     llm_tokens: Counter<u64>,
     llm_custo: Counter<f64>,
+    llm_finalizacao: Counter<u64>,
     busca_duracao: Histogram<f64>,
     retentativas: Counter<u64>,
 }
@@ -42,6 +43,10 @@ fn instrumentos() -> &'static Instrumentos {
             llm_tokens: medidor
                 .u64_counter("atlas.llm.tokens")
                 .with_description("Tokens informados pelo provedor, por tipo")
+                .build(),
+            llm_finalizacao: medidor
+                .u64_counter("atlas.llm.finalizacao")
+                .with_description("Respostas do modelo por motivo de término (conjunto fixo)")
                 .build(),
             llm_custo: medidor
                 .f64_counter("atlas.llm.custo_usd")
@@ -89,6 +94,13 @@ pub fn tokens(tipo: &'static str, quantos: Option<u64>) {
             .llm_tokens
             .add(quantos, &[KeyValue::new("llm.token_tipo", tipo)]);
     }
+}
+
+/// Motivo de término de uma resposta do modelo: stop, length, tool_calls ou outro.
+pub fn finalizacao(motivo: &'static str) {
+    instrumentos()
+        .llm_finalizacao
+        .add(1, &[KeyValue::new("llm.finish_reason", motivo)]);
 }
 
 /// Custo cobrado de uma resposta, quando informado.
