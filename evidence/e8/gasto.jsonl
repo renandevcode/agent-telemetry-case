@@ -34,3 +34,16 @@
 {"quando_utc": "2026-12-01T12:47:31+00:00", "rotulo": "isolamento-a3", "uso_usd": 0.31170903, "limite_usd": 3}
 {"quando_utc": "2026-12-01T12:55:51+00:00", "rotulo": "final-contagens", "uso_usd": 0.34831305, "limite_usd": 3}
 {"quando_utc": "2026-12-01T12:58:57+00:00", "rotulo": "fim-e8-final", "uso_usd": 0.3603444, "limite_usd": 3}
+{"quando_utc": "2026-12-01T19:20:53+00:00", "rotulo": "e9-antes-A1", "uso_usd": 0.36612141, "limite_usd": 3}
+{"quando_utc": "2026-12-01T19:24:52+00:00", "rotulo": "e9-depois-A1", "uso_usd": 0.36691278, "limite_usd": 3}
+{"quando_utc": "2026-12-01T19:30:21+00:00", "rotulo": "E9-B1-c5-r1-antes", "uso_usd": 0.36691278, "limite_usd": 3}
+{"quando_utc": "2026-12-01T19:30:49+00:00", "rotulo": "E9-B1-c5-r1-depois", "uso_usd": 0.37403619, "limite_usd": 3}
+{"quando_utc": "2026-12-01T19:30:50+00:00", "rotulo": "E9-B1-c5-r2-antes", "uso_usd": 0.37403619, "limite_usd": 3}
+{"quando_utc": "2026-12-01T19:31:14+00:00", "rotulo": "E9-B1-c5-r2-depois", "uso_usd": 0.40119612, "limite_usd": 3}
+{"quando_utc": "2026-12-01T19:31:14+00:00", "rotulo": "E9-B1-c5-r3-antes", "uso_usd": 0.40119612, "limite_usd": 3}
+{"quando_utc": "2026-12-01T19:31:36+00:00", "rotulo": "E9-B1-c5-r3-depois", "uso_usd": 0.41135349, "limite_usd": 3}
+{"quando_utc": "2026-12-01T19:31:36+00:00", "rotulo": "E9-B1-c5-r4-antes", "uso_usd": 0.41135349, "limite_usd": 3}
+{"quando_utc": "2026-12-01T19:32:01+00:00", "rotulo": "E9-B1-c5-r4-depois", "uso_usd": 0.426066, "limite_usd": 3}
+{"quando_utc": "2026-12-01T19:32:02+00:00", "rotulo": "E9-B1-c5-r5-antes", "uso_usd": 0.426066, "limite_usd": 3}
+{"quando_utc": "2026-12-01T19:32:23+00:00", "rotulo": "E9-B1-c5-r5-depois", "uso_usd": 0.44172972, "limite_usd": 3}
+{"quando_utc": "2026-12-01T19:42:54+00:00", "rotulo": "E9-fim", "uso_usd": 0.44662962, "limite_usd": 3}
