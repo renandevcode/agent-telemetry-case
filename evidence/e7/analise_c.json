@@ -1,0 +1,172 @@
+{
+ "n_chamadas": 122,
+ "regressao_todas": {
+  "n": 122,
+  "so_saida": {
+   "ms_por_token_saida": 4.2,
+   "intercepto_ms": 795.5,
+   "R2": 0.8718
+  },
+  "so_entrada": {
+   "ms_por_token_entrada": 0.0134,
+   "intercepto_ms": 1387.7,
+   "R2": 0.0134
+  },
+  "saida_e_entrada": {
+   "ms_por_token_saida": 4.189,
+   "ms_por_token_entrada": 0.0104,
+   "intercepto_ms": 755.4,
+   "R2": 0.8798
+  }
+ },
+ "regressao_so_tool_call": {
+  "n": 72,
+  "so_saida": {
+   "ms_por_token_saida": 6.377,
+   "intercepto_ms": 692.9,
+   "R2": 0.5473
+  },
+  "so_entrada": {
+   "ms_por_token_entrada": 0.028,
+   "intercepto_ms": 932.2,
+   "R2": 0.2117
+  },
+  "saida_e_entrada": {
+   "ms_por_token_saida": 6.819,
+   "ms_por_token_entrada": -0.0046,
+   "intercepto_ms": 685.8,
+   "R2": 0.5504
+  }
+ },
+ "regressao_so_resposta_final": {
+  "n": 50,
+  "so_saida": {
+   "ms_por_token_saida": 4.155,
+   "intercepto_ms": 790.1,
+   "R2": 0.8908
+  },
+  "so_entrada": {
+   "ms_por_token_entrada": -0.0072,
+   "intercepto_ms": 2066.0,
+   "R2": 0.0036
+  },
+  "saida_e_entrada": {
+   "ms_por_token_saida": 4.238,
+   "ms_por_token_entrada": 0.013,
+   "intercepto_ms": 704.1,
+   "R2": 0.9022
+  }
+ },
+ "composicao": {
+  "tool_call": {
+   "n": 72,
+   "ms_total": 74296.6,
+   "ms_medio": 1031.9,
+   "saida_media": 53.2,
+   "entrada_media": 3567.3,
+   "custo_total": 0.01448034,
+   "custo_saida_fracao": 0.1586,
+   "truncadas": 0
+  },
+  "resposta_final": {
+   "n": 50,
+   "ms_total": 101609.5,
+   "ms_medio": 2032.2,
+   "saida_media": 298.9,
+   "entrada_media": 4713.0,
+   "custo_total": 0.02230284,
+   "custo_saida_fracao": 0.4021,
+   "truncadas": 28
+  }
+ },
+ "resposta_final_truncada_fracao": 0.56,
+ "cache_primeira_chamada": {
+  "base-c1": {
+   "n": 25,
+   "entrada_mediana": 405,
+   "cache_mediana": 368,
+   "cache_igual_prefixo_fixo_384_ou_368": 25,
+   "cache_maior_que_nao_cacheado": 25
+  },
+  "base-c5": {
+   "n": 25,
+   "entrada_mediana": 405,
+   "cache_mediana": 368,
+   "cache_igual_prefixo_fixo_384_ou_368": 24,
+   "cache_maior_que_nao_cacheado": 25
+  }
+ },
+ "cache_primeira_por_pergunta": {
+  "tarefas_com_mesma_entrada_nas_duas_rodadas": 25,
+  "de": 25,
+  "cache_c5_maior_que_c1_em": 9,
+  "cache_c5_igual_c1_em": 16,
+  "amostra": {
+   "0": {
+    "c5_ent": 409,
+    "c5_cac": 384,
+    "c1_ent": 409,
+    "c1_cac": 384
+   },
+   "1": {
+    "c5_ent": 414,
+    "c5_cac": 384,
+    "c1_ent": 414,
+    "c1_cac": 384
+   },
+   "2": {
+    "c5_ent": 417,
+    "c5_cac": 400,
+    "c1_ent": 417,
+    "c1_cac": 368
+   },
+   "3": {
+    "c5_ent": 410,
+    "c5_cac": 384,
+    "c1_ent": 410,
+    "c1_cac": 368
+   },
+   "4": {
+    "c5_ent": 409,
+    "c5_cac": 384,
+    "c1_ent": 409,
+    "c1_cac": 368
+   }
+  }
+ },
+ "cache_por_posicao": {
+  "base-c1_primeira": {
+   "n": 25,
+   "entrada_total": 10156,
+   "cache_total": 9232,
+   "cache_sobre_entrada": 0.909
+  },
+  "base-c1_demais": {
+   "n": 36,
+   "entrada_total": 244731,
+   "cache_total": 120128,
+   "cache_sobre_entrada": 0.4909
+  },
+  "base-c5_primeira": {
+   "n": 25,
+   "entrada_total": 10156,
+   "cache_total": 9392,
+   "cache_sobre_entrada": 0.9248
+  },
+  "base-c5_demais": {
+   "n": 36,
+   "entrada_total": 227451,
+   "cache_total": 219440,
+   "cache_sobre_entrada": 0.9648
+  }
+ },
+ "a2_cenario": {
+  "respostas_finais_nao_cortadas_n": 22,
+  "saida_p50": 7,
+  "saida_p95": 163,
+  "saida_max": 273,
+  "cortadas_n": 28,
+  "ms_por_token_saida_regressao": 4.2,
+  "nota": "Estimativa, NÃO medida: supõe que as cortadas, com resposta curta, ficariam no tamanho das finais não cortadas (mediana). Só um experimento real com o modelo confirma."
+ }
+}
