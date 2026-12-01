@@ -52,7 +52,7 @@ def bootstrap_ic(valores, estatistica, reamostras=2000, semente=42):
         amostra = [valores[rnd.randrange(n)] for _ in range(n)]
         medias.append(estatistica(amostra))
     medias.sort()
-    return round(medias[int(0.025 * reamostras)], 4), round(medias[int(0.975 * reamostras)], 4)
+    return round(medias[int(0.025 * reamostras)], 9), round(medias[int(0.975 * reamostras)], 9)
 
 
 def resumo_variante(rodadas):
@@ -127,10 +127,56 @@ def analise_pareada(c):
     }
 
 
+# Preços para tokens equivalentes, sem desconto de cache (entrada total e saída).
+PRECO_ENTRADA_POR_MILHAO = 0.15
+PRECO_SAIDA_POR_MILHAO = 0.60
+
+
+def entrada_saida_da_tarefa(x):
+    entrada = sum(int(c["entrada"]) for c in x.get("llm", []) if c.get("entrada"))
+    saida = saida_da_tarefa(x)
+    return entrada, saida
+
+
+def custo_equivalente_pareado(c):
+    """Pares B1 x A2 (mesmo critério de analise_pareada). Tokens equivalentes sem cache."""
+    linhas = []
+    for rep in (1, 2):
+        b_et, b_t = carregar(f"B1-c{c}-r{rep}")
+        a_et, a_t = carregar(f"A2-c{c}-r{rep}")
+        for ordem in sorted(set(b_t) & set(a_t)):
+            if b_t[ordem]["status"] != "ok" or a_t[ordem]["status"] != "ok":
+                continue
+            if assinatura(b_et[ordem]) != assinatura(a_et[ordem]):
+                continue
+            eb, sb = entrada_saida_da_tarefa(b_et[ordem])
+            ea, sa = entrada_saida_da_tarefa(a_et[ordem])
+            usd = lambda e, s_: e * PRECO_ENTRADA_POR_MILHAO / 1e6 + s_ * PRECO_SAIDA_POR_MILHAO / 1e6
+            linhas.append({"d_entrada": ea - eb, "d_saida": sa - sb, "d_eq_usd": usd(ea, sa) - usd(eb, sb),
+                           "b_eq_usd": usd(eb, sb), "a_eq_usd": usd(ea, sa)})
+    if not linhas:
+        return {"pares": 0}
+    de = [l["d_eq_usd"] for l in linhas]
+    return {
+        "pares": len(linhas),
+        "entrada_total_media_b1": round(statistics.mean(
+            entrada_saida_da_tarefa(carregar(f"B1-c{c}-r{r}")[0][o])[0]
+            for r in (1, 2) for o in set(carregar(f"B1-c{c}-r{r}")[0]) if carregar(f"B1-c{c}-r{r}")[0][o].get("llm")), 1),
+        "d_entrada_media_tokens": round(statistics.mean(l["d_entrada"] for l in linhas), 1),
+        "d_saida_media_tokens": round(statistics.mean(l["d_saida"] for l in linhas), 1),
+        "d_eq_usd_media_por_tarefa": round(statistics.mean(de), 7),
+        "d_eq_usd_ic95": bootstrap_ic(de, statistics.mean),
+        "b1_eq_usd_media_por_tarefa": round(statistics.mean(l["b_eq_usd"] for l in linhas), 7),
+        "a2_eq_usd_media_por_tarefa": round(statistics.mean(l["a_eq_usd"] for l in linhas), 7),
+    }
+
+
 def main():
     saida = {v: resumo_variante(r) for v, r in RODADAS.items()}
     saida["pareadas_c1"] = analise_pareada(1)
     saida["pareadas_c5"] = analise_pareada(5)
+    saida["custo_equivalente_c1"] = custo_equivalente_pareado(1)
+    saida["custo_equivalente_c5"] = custo_equivalente_pareado(5)
     (E8 / "analise.json").write_text(json.dumps(saida, indent=1, ensure_ascii=False), encoding="utf-8")
     print(json.dumps(saida, indent=1, ensure_ascii=False))
 

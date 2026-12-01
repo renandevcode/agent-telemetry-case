@@ -50,27 +50,27 @@
   "pares": 44,
   "d_dur_media_s": -0.5326,
   "d_dur_media_ic95": [
-   -0.78,
-   -0.2855
+   -0.780029545,
+   -0.285463636
   ],
   "d_dur_mediana_s": -0.5475,
   "d_dur_mediana_ic95": [
-   -0.8006,
+   -0.80055,
    -0.2487
   ],
   "d_saida_media_tokens": -150.8,
   "mecanica_media_s": -0.6316,
   "mecanica_media_ic95": [
-   -0.803,
-   -0.459
+   -0.802956364,
+   -0.458995455
   ]
  },
  "pareadas_c5": {
   "pares": 43,
   "d_dur_media_s": -0.553,
   "d_dur_media_ic95": [
-   -0.8463,
-   -0.2683
+   -0.846306977,
+   -0.268318605
   ],
   "d_dur_mediana_s": -0.4075,
   "d_dur_mediana_ic95": [
@@ -80,8 +80,34 @@
   "d_saida_media_tokens": -137.7,
   "mecanica_media_s": -0.5769,
   "mecanica_media_ic95": [
-   -0.7563,
-   -0.3829
+   -0.756343721,
+   -0.382946512
   ]
+ },
+ "custo_equivalente_c1": {
+  "pares": 44,
+  "entrada_total_media_b1": 11092.4,
+  "d_entrada_media_tokens": 72.5,
+  "d_saida_media_tokens": -150.8,
+  "d_eq_usd_media_por_tarefa": -7.96e-05,
+  "d_eq_usd_ic95": [
+   -0.000104114,
+   -5.473e-05
+  ],
+  "b1_eq_usd_media_por_tarefa": 0.0006889,
+  "a2_eq_usd_media_por_tarefa": 0.0006093
+ },
+ "custo_equivalente_c5": {
+  "pares": 43,
+  "entrada_total_media_b1": 8710.7,
+  "d_entrada_media_tokens": 97.1,
+  "d_saida_media_tokens": -137.7,
+  "d_eq_usd_media_por_tarefa": -6.8e-05,
+  "d_eq_usd_ic95": [
+   -9.4995e-05,
+   -3.7978e-05
+  ],
+  "b1_eq_usd_media_por_tarefa": 0.0006069,
+  "a2_eq_usd_media_por_tarefa": 0.0005389
  }
 }

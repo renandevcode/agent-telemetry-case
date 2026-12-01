@@ -27,3 +27,5 @@
 {"quando_utc": "2026-11-30T17:36:09+00:00", "rotulo": "B1-c5-r2-antes", "uso_usd": 0.20592063, "limite_usd": 3}
 {"quando_utc": "2026-11-30T17:36:36+00:00", "rotulo": "B1-c5-r2-depois", "uso_usd": 0.22267413, "limite_usd": 3}
 {"quando_utc": "2026-11-30T17:36:36+00:00", "rotulo": "depois-B1-c5-repeticao", "uso_usd": 0.22267413, "limite_usd": 3}
+{"quando_utc": "2026-11-30T17:42:15+00:00", "rotulo": "fim-e8", "uso_usd": 0.23485485, "limite_usd": 3}
+{"quando_utc": "2026-12-01T11:14:14+00:00", "rotulo": "revisao-b1-a2-dec", "uso_usd": 0.29555607, "limite_usd": 3}
