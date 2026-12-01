@@ -30,8 +30,13 @@ AGENTE = "http://127.0.0.1:8090"
 LIMITE_PADRAO = 20
 LIMITES_DE_PAGINA = (20, 100)  # limite padrão e máximo; o modelo pode escolher outro
 ESTRATOS = [("listagem", "ampla", 4), ("sem resultado", "sem_resultado", 4), ("multipágina", "multipagina", 4)]
-# Número seguido de substantivo de contagem (ex.: "20 registros", "**20** oportunidades").
-CONTAGEM = re.compile(r"(\d+)\**\s*(?:registros|oportunidades|resultados|itens|casos)", re.I)
+# Número (algarismo ou por extenso até cem) seguido de substantivo de contagem.
+NUMEROS_EXTENSO = {w: n for n, w in enumerate(
+    "zero um dois três quatro cinco seis sete oito nove dez onze doze treze quatorze quinze "
+    "dezesseis dezessete dezoito dezenove vinte".split())}
+NUMEROS_EXTENSO.update({"três": 3, "tres": 3, "quatorze": 14, "catorze": 14, "trinta": 30, "quarenta": 40,
+                        "cinquenta": 50, "sessenta": 60, "setenta": 70, "oitenta": 80, "noventa": 90, "cem": 100})
+CONTAGEM = re.compile(r"\b(\d+|" + "|".join(NUMEROS_EXTENSO) + r")\b\**\s*(?:registros|oportunidades|resultados|itens|casos)", re.I)
 # Aviso de que há mais, em qualquer redação usual.
 MAIS = re.compile(r"há mais|existem mais|ainda (?:há|existem)|mais (?:registros|páginas|resultados|oportunidades)|"
                   r"pr[óo]xim[ao]s? (?:p[áa]gina|registros|resultados)|pr[óo]xima p[áa]gina|cursor|restantes", re.I)
@@ -98,7 +103,7 @@ def _ler_trace(trace_id):
 
 def contagens_da_resposta(texto, buscas):
     """Números declarados (sem texto) comparados com o que as buscas devolveram."""
-    declarados = [int(n) for n in CONTAGEM.findall(texto or "")]
+    declarados = [int(n) if n.isdigit() else NUMEROS_EXTENSO[n.lower()] for n in CONTAGEM.findall(texto or "")]
     devolvidos = [b["retornados"] for b in buscas]
     soma = sum(devolvidos)
     fontes = set(devolvidos) | {soma, 0}

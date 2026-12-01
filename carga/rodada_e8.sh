@@ -9,8 +9,8 @@ ID=$(docker inspect -f '{{.Id}}' "case-atlas:$V")
 docker tag "$ID" case-atlas:local
 docker compose up -d --no-deps agent >/dev/null 2>&1
 sleep 12
-echo "guarda_inicio $NOME img=$(docker inspect -f '{{.Image}}' case-atlas-agent-1) iniciado=$(docker inspect -f '{{.State.StartedAt}}' case-atlas-agent-1) esperado=$ID"
+echo "guarda_inicio $NOME conteiner=$(docker inspect -f '{{.Id}}' case-atlas-agent-1 | cut -c1-12) img=$(docker inspect -f '{{.Image}}' case-atlas-agent-1) iniciado=$(docker inspect -f '{{.State.StartedAt}}' case-atlas-agent-1) esperado=$ID"
 python3 -I carga/uso_chave.py "$NOME-antes" >/dev/null
 timeout 900 python3 -I carga/carga.py --conjunto base --concorrencia "$C" --saida "evidence/e8/$NOME"
-echo "guarda_fim $NOME img=$(docker inspect -f '{{.Image}}' case-atlas-agent-1) iniciado=$(docker inspect -f '{{.State.StartedAt}}' case-atlas-agent-1)"
+echo "guarda_fim $NOME conteiner=$(docker inspect -f '{{.Id}}' case-atlas-agent-1 | cut -c1-12) img=$(docker inspect -f '{{.Image}}' case-atlas-agent-1) iniciado=$(docker inspect -f '{{.State.StartedAt}}' case-atlas-agent-1)"
 python3 -I carga/uso_chave.py "$NOME-depois" | cut -c1-110
