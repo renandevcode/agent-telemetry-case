@@ -1206,3 +1206,63 @@ As trocas usam `docker compose up -d --no-deps agent` depois de `docker tag`; o 
 1. Revisão de exibição (Renan): `python3 -I carga/revisao_e8.py`, sobre a A3 (imagem atual do agente).
 2. Decisão sobre a A3 e sobre a regra de página: o "encontrei 20 nesta página" está correto ou ainda é ambíguo.
 3. Merge da E7 incorporado na `e8` (ver abaixo). Compilação e testes do workspace: ver abaixo.
+
+## E9: SLOs e três alertas (01/12/2026)
+
+Branch `e9` a partir de `origin/main` (`dda904e`). Commits desta etapa: `dbe418d` e `86cc55e` (séries de tarefa começam zeradas e instrumentos criados no arranque), e o commit que registra esta seção, com o provisionamento e `docs/slo.md`. Nenhuma mudança de comportamento do agente.
+
+### Métricas
+- **Existentes (usadas):** `atlas_tarefa_total{task_status}`, `atlas_tarefa_duracao_seconds{task_status}` (histograma), `atlas_llm_finalizacao_total{llm_finish_reason}`.
+- **Criadas:** nenhuma. Corrigida só a inicialização: sem série zerada, a primeira falha de cada processo some do `increase()`. Medido: as 30 falhas de saldo de 30/11 chegaram como série já acumulada (1, 4 e 25) e não entraram nos alertas.
+
+### SLIs e SLOs (detalhe e contas em `docs/slo.md`)
+- (a) sucesso de tarefa, alvo 99%: 1 falha em 290 tarefas normais (99,66%).
+- (b) p95 de tarefa com sucesso, alvo ≤ 6 s em c=1 e c=5: rodadas saudáveis 4,1 a 4,7 s; baseline E6 8 a 12 s.
+- (c) completude, alvo ≥ 95%: B1 44 de 100; A2 98 de 100; A3 25 de 25. O alerta usa o proxy de truncamento (`length` sobre chamadas).
+- (d) autorização: invariante testada, não alerta. Alvo 0.
+
+### Alertas (`infra/lgtm/alertas-atlas.yaml`)
+- **A1** burn rate de (a): falhas > 14,4% na última hora e nos últimos 5 min, com ≥ 20 tarefas na hora. `for` 5m. Crítica.
+- **A2** p95 de (b) > 6 s, janela 10 min, ≥ 5 tarefas ok. `for` 10m. Aviso.
+- **A3** truncamento de (c) > 10% em 10 min, ≥ 10 chamadas. `for` 5m. Aviso.
+- Cada regra tem runbook de três linhas em `annotations.runbook`.
+
+### Validação sobre o histórico (E6 a E8)
+Consulta de intervalo, passo 60 s, desde 28/11 (`carga/alertas_e9.py --validar`; saída em `evidence/e9/validacao-alertas.json`):
+- A2 fica verdadeira nas rodadas de baseline E6 (10 min, 29/11) e nas janelas da B1 (11 min, 30/11). Não dispara nas rodadas A2 saudáveis (9 min na janela de 30/11 17:25, abaixo do `for`).
+- A3 dispara nas janelas da B1 (30/11, 16:32 a 16:42). Não dispara na rodada A3 de 01/12 (12:39).
+- A1 não dispara no histórico: as falhas de saldo não tinham linha de base, como descrito acima.
+- Janelas de 01/12 (11:08, 12:50 e 12:55) fazem A2 ou A3 ficar verdadeiro sem rodada gravada em `evidence/`. A causa não foi verificada.
+
+### Disparo ao vivo (gasto de chave medido com a leitura antes/depois)
+- **A1:** `search-api` parado (`stop`), 25 tarefas com c=5 (`evidence/e9/A1-falha-provocada`), todas `falha_dependencia`. Pending observado às 19:24:33; **Firing às 19:29:38**. Depois, `start` (sem recriar; o `start` também religou postgres e o job de migração, que saiu com código 0).
+- **A3 e A2:** cinco rodadas B1 c=5 (`evidence/e9/B1-c5-r1` a `r5`), imagem `case-atlas:b1` (`f8428f4f4f6d`). A3 em Pending às 19:32:42 e **Firing às 19:37:48**. A2 em Pending às 19:32:42 e **Firing às 19:42:54** (p95 do servidor ≈ 9,6 s entre 19:33 e 19:41).
+- Ao fim, a imagem voltou para `case-atlas:local` = `e9` (`58cb585eef2a`), `StartedAt` conferido.
+- Estados em `evidence/e9/estados.jsonl`. Os três alertas em Firing no fim, sem contact point configurado (lista vazia na API).
+
+### Provisionamento
+- `infra/lgtm/alertas-atlas.yaml` montado somente leitura no lgtm (`/otel-lgtm/grafana/conf/provisioning/alerting/`). Aplicado também pela API (pasta `Atlas`, grupo `atlas-slo`).
+- `carga/alertas_e9.py --conferir`: YAML e Grafana iguais em título, expressão, `for`, rótulos, anotações e estados sem dado (0 divergências).
+- **Não testado:** o carregamento do arquivo montado na inicialização do Grafana. Testar exigiria recriar o lgtm, o que está proibido nesta etapa. Fica para a instalação limpa da E10.
+- Risco: `docker compose up -d` sem `--no-deps` recria o lgtm (sem volume de dados).
+
+### Gasto e disco
+- Gasto da E9: **US$ 0,0805** (leitura 0,36612 → 0,44663; teto desta etapa US$ 0,15). Rodadas B1 c=5 medidas: US$ 0.0071 a 0.0272 cada (soma US$ 0.0749), com atraso da leitura da chave.
+- Disco: **antes 93%** (18 GB livres); **depois 92%** (19 GB livres). Gatilho desta etapa: 95%.
+- `cargo clean` feito depois dos testes (2,3 GiB removidos).
+
+### Suíte
+- `cargo test --workspace`: duas rodadas. Na primeira, **uma falha**: `testes_sondas::sondas_sao_infra_e_nao_entram_em_metricas_de_tarefa` (`crates/common/src/lib.rs:194`), que afirma que nenhuma série `atlas.tarefa*` aparece durante a sonda. Na segunda rodada do workspace, passou (exit 0), e também passou três execuções isoladas de `-p common --lib`. **Causa não encontrada.** A captura usa provedor de métricas global do processo, e nenhum código de `common` ou `telemetry` registra métrica de tarefa. Pendência aberta.
+
+### Limitações
+- Sem rótulo de concorrência: c=1 e c=5 são separados só pelas janelas das rodadas.
+- Exportação a cada 60 s; buckets padrão do histograma (resolução grossa perto de 5 s).
+- SLI c usa proxy (chamadas, não respostas finais).
+- Contagens do Prometheus incluem tráfego de teste (ex.: 319 contra 310 na soma).
+- Horas de trabalho e de uso de IA desta etapa não foram medidas durante a sessão; registrar por Renan.
+
+### Pendências
+1. Investigar a falha intermitente de `sondas_sao_infra_e_nao_entram_em_metricas_de_tarefa`.
+2. Destino de notificação (contact point) dos alertas: fica para a E10.
+3. Carregamento do provisionamento na inicialização: testar na instalação limpa da E10.
+4. Janelas de 01/12 (11:08, 12:50, 12:55) sem rodada gravada: confirmar a causa.

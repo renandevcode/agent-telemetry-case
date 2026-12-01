@@ -26,6 +26,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let config = config::Config::do_ambiente()?;
     let bind = common::config::ServiceConfig::from_env("0.0.0.0:8080")?;
     let telemetry = telemetry::init("agent")?;
+    // Cria os instrumentos já no arranque, para as séries zeradas existirem antes da primeira tarefa.
+    metricas::iniciar();
 
     let http = reqwest::Client::builder().build()?;
     let estado = agente::Estado { http, config };

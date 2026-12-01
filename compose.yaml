@@ -68,6 +68,8 @@ services:
     volumes:
       # Config do Loki com retenção de 14 dias (ver infra/lgtm).
       - ./infra/lgtm/loki-config.yaml:/otel-lgtm/loki-config.yaml:ro
+      # Alertas (E9): provisionamento do Grafana, somente leitura. Ver docs/slo.md.
+      - ./infra/lgtm/alertas-atlas.yaml:/otel-lgtm/grafana/conf/provisioning/alerting/alertas-atlas.yaml:ro
     ports:
       - "127.0.0.1:3000:3000"
     networks: [internal]

@@ -1,0 +1,91 @@
+{
+ "atlas-a1-falha-tarefa": {
+  "for": "5m",
+  "pontos_verdadeiros": 0,
+  "intervalos": []
+ },
+ "atlas-a2-latencia-p95": {
+  "for": "10m",
+  "pontos_verdadeiros": 59,
+  "intervalos": [
+   {
+    "inicio": "11-29 14:42",
+    "fim": "11-29 14:51",
+    "minutos": 10.0,
+    "dispara_apos_for": true,
+    "rodadas": [
+     "base-c1",
+     "base-c5"
+    ]
+   },
+   {
+    "inicio": "11-30 16:32",
+    "fim": "11-30 16:42",
+    "minutos": 11.0,
+    "dispara_apos_for": true,
+    "rodadas": [
+     "A2-c5-r1",
+     "A2-c5-r2-saldo-falhou",
+     "B1-c5-r1",
+     "B1-c5-r2-saldo-falhou"
+    ]
+   },
+   {
+    "inicio": "11-30 17:25",
+    "fim": "11-30 17:33",
+    "minutos": 9.0,
+    "dispara_apos_for": false,
+    "rodadas": [
+     "A2-c1-r2",
+     "A2-c5-r2"
+    ]
+   },
+   {
+    "inicio": "12-01 11:08",
+    "fim": "12-01 11:22",
+    "minutos": 15.0,
+    "dispara_apos_for": true,
+    "rodadas": []
+   },
+   {
+    "inicio": "12-01 12:50",
+    "fim": "12-01 13:03",
+    "minutos": 14.0,
+    "dispara_apos_for": true,
+    "rodadas": []
+   }
+  ]
+ },
+ "atlas-a3-respostas-truncadas": {
+  "for": "5m",
+  "pontos_verdadeiros": 24,
+  "intervalos": [
+   {
+    "inicio": "11-30 16:32",
+    "fim": "11-30 16:42",
+    "minutos": 11.0,
+    "dispara_apos_for": true,
+    "rodadas": [
+     "A2-c5-r1",
+     "A2-c5-r2-saldo-falhou",
+     "B1-c5-r1",
+     "B1-c5-r2-saldo-falhou"
+    ]
+   },
+   {
+    "inicio": "12-01 12:50",
+    "fim": "12-01 12:52",
+    "minutos": 3.0,
+    "dispara_apos_for": false,
+    "rodadas": []
+   },
+   {
+    "inicio": "12-01 12:55",
+    "fim": "12-01 13:04",
+    "minutos": 10.0,
+    "dispara_apos_for": true,
+    "rodadas": []
+   }
+  ]
+ }
+}
