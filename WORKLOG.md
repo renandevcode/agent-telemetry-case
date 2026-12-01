@@ -933,3 +933,67 @@ Conclusão honesta: a A2 **reduz a saída, o custo e as respostas cortadas**, ma
 - **Validado:** teste unitário do mapeamento; suíte de `agent` (33 passam, 2 reais ignorados) e de `telemetry` (5); clippy com `-D warnings`.
 - **Não validado em contêiner nem em chamada real:** a imagem do agente não foi reconstruída, e nenhuma chamada paga foi feita para isso. A primeira rodada com o span novo deve confirmar o código HTTP no trace.
 - Efeito sobre a falha `B1-c5-r1` (ordem 21): continua sem causa registrada. Só uma rodada futura com o span novo pode mostrar se foi 503 do provedor ou outra coisa.
+
+### E8: decisão de aceite com condições (01/12/2026)
+
+Renan aceitou a medição e a A2 como melhoria **condicionada** a (b) e (c). Esta seção registra o que foi feito e o que falta. Nenhuma conclusão nova sobre a A2 além das medidas abaixo.
+
+#### (a) Custo atribuível à A2: tokens equivalentes, pareados
+
+Preço de referência: entrada total US$ 0,15/M, saída US$ 0,60/M, sem desconto de cache. Mesmos pares da análise de latência (mesma ordem, mesma sequência de buscas, ambos ok).
+
+| Nível | Pares | Entrada total por tarefa (Δ) | Saída por tarefa (Δ) | B1 (US$ eq./tarefa) | A2 (US$ eq./tarefa) | Δ atribuível (IC95%) |
+|---|---|---|---|---|---|---|
+| c=1 | 44 | +73 tokens | −151 tokens | 0,000689 | 0,000609 | **−0,000080 (−12%)**, IC −0,000104 a −0,000055 |
+| c=5 | 43 | +97 tokens | −138 tokens | 0,000607 | 0,000539 | **−0,000068 (−11%)**, IC −0,000095 a −0,000038 |
+
+**Número atribuível à A2: −11% a −12% por tarefa, em tokens equivalentes.** A entrada total sobe um pouco porque a instrução nova aumentou o prompt; a saída cai.
+
+O −53% em dólar real (por tarefa, nas oito rodadas) **não é atribuível à A2**: o cache depende da ordem das rodadas (a rodada A2-c5-r2 ficou barata porque o cache estava aquecido pela rodada anterior). Os dólares reais ficam registrados, mas a comparação justa é a de tokens equivalentes.
+
+#### (b)(1) O "75 registros" foi inventado
+
+- Verificação no banco (sem custo): o usuário a quem a pergunta foi feita (equipe 2) vê **468** oportunidades ganhas (172 públicas + 337 da própria equipe, com sobreposição de 41 entre os dois critérios; a conta correta é o conjunto da permissão, 468 no total).
+- A ferramenta não devolve total: a resposta da busca tem só `registros`, `proximo_cursor` e `interrompido_por_orcamento`. Com limite 20 ou 100, a busca devolve uma página.
+- A mesma pergunta, em três rodadas de pré-checagem, gerou **75**, **70** e **80** registros, com páginas de 20 e de 100. Três números diferentes, nenhum igual ao total (468) e nenhum vindo da ferramenta. **Número sem fonte, confirmado.**
+
+#### (b)(2) Mesmo conjunto de revisão na B1 e na A2 (contagens, sem texto)
+
+Medido com `carga/revisao_e8.py --contagens`, que lê os números do trace (`busca.registros`) e compara com o que o texto diz. Os padrões são automáticos e frágeis: a contagem de "sem fonte" inclui subconjuntos calculados sobre os registros (ex.: "3 registros com status X"), que o script não consegue distinguir de invenção.
+
+| Medida (12 respostas) | B1 | A2 |
+|---|---|---|
+| Números no texto ligados a registros (padrão) | 0 | 13 |
+| Número sem fonte (não bate com nenhuma contagem da busca) | 0 | **6** (inclui o 80 de #12; os outros são 3, 4 e 13, a verificar à mão) |
+| "Encontrei N" em que N é o tamanho da página (20) e a resposta diz que há mais | — | **7** |
+| Página cheia sem aviso de mais páginas | **6 de 10** | 0 |
+| Falha / sem trace | 1 falha (503) / 1 trace indisponível | 0 / 0 |
+
+**Leitura honesta:** os números não permitem dizer se a A2 piorou o "encontrei 20" ou se ele já existia, porque a B1 quase não escreve números por algarismo (o padrão não os pegou; pode ser que escreva por extenso). Para responder, falta olhar as respostas da B1 no modo de exibição (`python3 -I carga/revisao_e8.py`), o que gasta crédito e precisa do disco. **Pendente.** O único dado comparável hoje é a coluna de página cheia sem aviso: a B1 não avisava em 6 de 10; a A2 avisou em todas as páginas cheias (pelo padrão).
+
+#### (c) Regra "nunca afirmar total" (A3): commit feito, rodada de confirmação pendente
+
+- Commit `cbfc06c`, depois da medição da A2: o prompt agora diz "diga quantos registros vieram nesta página, nunca o total, porque a busca não informa o total".
+- Imagem `case-atlas:a3` construída uma vez (`3c3b8520d795`). A pilha ainda roda a A2 (`c04d65dea25a`), porque a rodada de confirmação não começou.
+- **Não medida ainda:** 25 tarefas em c=5, isolamento real e revisão. Bloqueada pelo disco (abaixo).
+
+#### Disco (regra: parar em 93%)
+
+- `df -h /` marca **93%**, com 18,7 GB livres. Build cache reclamável: 1,378 GB (criado pelas builds de hoje). Imagens reclamáveis: 12,2 GB, das quais a maioria é de outros projetos, que não serão tocados.
+- Parei as rodadas pagas nesse ponto, como manda a regra. Nenhuma chamada paga foi feita depois da revisão de contagem.
+
+#### Gasto (chave)
+
+- Início da E8: US$ 0,0554. Agora: **US$ 0,2956** (leitura de 01/12 11:14). Gasto da E8: **~US$ 0,240** de US$ 0,40. Restam ~US$ 0,16.
+
+#### Instrumentação de erro (commit `e6ec601`): efeito observado
+
+- Duas falhas 503 nesta fase, ambas transitórias: uma na revisão (ficou em 503 e a mesma pergunta passou na repetição) e uma na B1. Sem o span novo, a causa do 503 continua não registrada: a imagem com a instrumentação nova ainda não foi implantada.
+
+#### Pendências (para continuar depois que Renan liberar)
+
+1. **Disco:** autorizar a limpeza de cache de build (1,4 GB), ou liberar espaço por conta própria. Sem isso, não rodam a confirmação A3 (25 tarefas c=5), o isolamento (que precisa reconstruir `tests-real`, ~1 GB) e a revisão da B1 no modo de exibição.
+2. **Rodada de confirmação A3 (c=5, 25 tarefas)**, depois do disco: latência, tokens, custo em tokens equivalentes e número sem fonte, comparando com a A2 (rodadas c=5 medidas em `evidence/e8`).
+3. **Isolamento real** com a A3 (`tests-real`): hoje a imagem `case-atlas-tests-real` tem o prompt da A2.
+4. **Revisão da B1 no modo de exibição** para responder se a A2 piorou o "encontrei 20".
+5. **Merge da E7**: a E7 ainda não está na `origin/main`. Incorporação da main na `e8` só depois do merge, mantendo os dois históricos do WORKLOG.
