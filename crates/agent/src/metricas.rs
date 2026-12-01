@@ -31,6 +31,11 @@ const STATUS_DE_TAREFA: [&str; 6] = [
     "usuario_invalido",
 ];
 
+/// Cria os instrumentos e as séries zeradas. Chamar uma vez no arranque.
+pub fn iniciar() {
+    instrumentos();
+}
+
 fn instrumentos() -> &'static Instrumentos {
     static INSTRUMENTOS: OnceLock<Instrumentos> = OnceLock::new();
     INSTRUMENTOS.get_or_init(|| {
