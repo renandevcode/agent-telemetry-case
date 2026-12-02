@@ -38,12 +38,21 @@ async fn main() -> Result<(), Box<dyn Error>> {
     result
 }
 
+// Variável vazia conta como ausente. O Compose deixa store e modelo vazios até o `seed load`
+// imprimir os IDs; sem esta checagem, `env::var` devolveria Ok("") e a busca subiria sem store.
+fn variavel_obrigatoria(nome: &str) -> Result<String, String> {
+    match env::var(nome) {
+        Ok(valor) if !valor.is_empty() => Ok(valor),
+        _ => Err(format!("{nome} não definido")),
+    }
+}
+
 async fn run() -> Result<(), Box<dyn Error>> {
     let config = ServiceConfig::from_env("0.0.0.0:8081")?;
     let database_url = env::var("DATABASE_URL").map_err(|_| "DATABASE_URL não definido")?;
     let openfga_url = env::var("OPENFGA_URL").map_err(|_| "OPENFGA_URL não definido")?;
-    let store = env::var("OPENFGA_STORE_ID").map_err(|_| "OPENFGA_STORE_ID não definido")?;
-    let modelo = env::var("OPENFGA_MODEL_ID").map_err(|_| "OPENFGA_MODEL_ID não definido")?;
+    let store = variavel_obrigatoria("OPENFGA_STORE_ID")?;
+    let modelo = variavel_obrigatoria("OPENFGA_MODEL_ID")?;
     let chave = env::var("CURSOR_HMAC_KEY").map_err(|_| "CURSOR_HMAC_KEY não definida")?;
     if chave.len() < CHAVE_MINIMA {
         return Err(format!("CURSOR_HMAC_KEY precisa de pelo menos {CHAVE_MINIMA} bytes").into());

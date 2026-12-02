@@ -123,8 +123,8 @@ services:
     environment:
       DATABASE_URL: postgres://atlas:${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}@postgres:5432/crm?sslmode=disable
       OPENFGA_URL: http://openfga:8080
-      OPENFGA_STORE_ID: ${OPENFGA_STORE_ID:?defina OPENFGA_STORE_ID no .env}
-      OPENFGA_MODEL_ID: ${OPENFGA_MODEL_ID:?defina OPENFGA_MODEL_ID no .env}
+      OPENFGA_STORE_ID: ${OPENFGA_STORE_ID:-}
+      OPENFGA_MODEL_ID: ${OPENFGA_MODEL_ID:-}
       CURSOR_HMAC_KEY: ${CURSOR_HMAC_KEY:?defina CURSOR_HMAC_KEY no .env}
       # Testes com a busca real e telemetria real, sem modelo pago. Sem chave e sem saída.
       SEARCH_API_URL: http://search-api:8081
@@ -152,8 +152,8 @@ services:
     environment:
       DATABASE_URL: postgres://atlas:${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}@postgres:5432/crm?sslmode=disable
       OPENFGA_URL: http://openfga:8080
-      OPENFGA_STORE_ID: ${OPENFGA_STORE_ID:?defina OPENFGA_STORE_ID no .env}
-      OPENFGA_MODEL_ID: ${OPENFGA_MODEL_ID:?defina OPENFGA_MODEL_ID no .env}
+      OPENFGA_STORE_ID: ${OPENFGA_STORE_ID:-}
+      OPENFGA_MODEL_ID: ${OPENFGA_MODEL_ID:-}
       CURSOR_HMAC_KEY: ${CURSOR_HMAC_KEY:?defina CURSOR_HMAC_KEY no .env}
       SEARCH_API_URL: http://search-api:8081
       OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
@@ -178,8 +178,8 @@ services:
       OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
       DATABASE_URL: postgres://atlas:${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}@postgres:5432/crm?sslmode=disable
       OPENFGA_URL: http://openfga:8080
-      OPENFGA_STORE_ID: ${OPENFGA_STORE_ID:?defina OPENFGA_STORE_ID no .env (impresso pelo seed load)}
-      OPENFGA_MODEL_ID: ${OPENFGA_MODEL_ID:?defina OPENFGA_MODEL_ID no .env (impresso pelo seed load)}
+      OPENFGA_STORE_ID: ${OPENFGA_STORE_ID:-}
+      OPENFGA_MODEL_ID: ${OPENFGA_MODEL_ID:-}
       CURSOR_HMAC_KEY: ${CURSOR_HMAC_KEY:?defina CURSOR_HMAC_KEY no .env}
     entrypoint: ["/usr/local/bin/search-api"]
     depends_on:
