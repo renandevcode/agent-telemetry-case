@@ -1218,7 +1218,7 @@ Branch `e9` a partir de `origin/main` (`dda904e`). Commits desta etapa: `dbe418d
 ### SLIs e SLOs (detalhe e contas em `docs/slo.md`)
 - (a) sucesso de tarefa, alvo 99%: 1 falha em 290 tarefas normais (99,66%).
 - (b) p95 de tarefa com sucesso, alvo ≤ 6 s em c=1 e c=5: rodadas saudáveis 4,1 a 4,7 s; baseline E6 8 a 12 s.
-- (c) completude, alvo ≥ 95%: B1 44 de 100; A2 98 de 100; A3 25 de 25. O alerta usa o proxy de truncamento (`length` sobre chamadas).
+- (c) completude, alvo ≥ 95%: B1 44 de 99 respostas finais; A2 98 de 100; A3 25 de 25. O alerta usa o proxy de truncamento (`length` sobre chamadas).
 - (d) autorização: invariante testada, não alerta. Alvo 0.
 
 ### Alertas (`infra/lgtm/alertas-atlas.yaml`)
@@ -1266,3 +1266,105 @@ Consulta de intervalo, passo 60 s, desde 28/11 (`carga/alertas_e9.py --validar`;
 2. Destino de notificação (contact point) dos alertas: fica para a E10.
 3. Carregamento do provisionamento na inicialização: testar na instalação limpa da E10.
 4. Janelas de 01/12 (11:08, 12:50, 12:55) sem rodada gravada: confirmar a causa.
+
+## E10: instalação limpa, README e material de demo (02/12/2026)
+
+Branch `e10`. A E9 não tinha sido mesclada no `origin/main` (ele ainda estava em `dda904e`), então a `e10`
+partiu da `e9` local (`e5aa2bc`), que tem o mesmo conteúdo que o merge levaria. Nada foi enviado ao remoto.
+
+### 0a. Teste instável `sondas_sao_infra_e_nao_entram_em_metricas_de_tarefa`
+
+- **Reproduzido:** 3 falhas em 20 execuções do binário do `common`. A asserção que falha é a do contador
+  `atlas.ops.probes` (linha 194), e não a de tarefa, como eu tinha relatado.
+- **Causa:** `record_probe` guardava o contador num `OnceLock`. O provedor global de métricas é definido pela
+  captura do teste, e os outros testes do binário chamam `/health` e `/ready` antes dela. Se a primeira sonda
+  acontece antes, o contador fica preso ao provedor vazio. A documentação do OpenTelemetry 0.33 confirma que
+  instrumentos criados antes de `set_meter_provider` não passam a usar o novo provedor.
+- **Verificação:** serial, 10 de 10 verdes; em paralelo, 4 de 10 vermelhos.
+- **Correção (`13cda8d`):** o contador é obtido a cada sonda. Sondas são chamadas de segundos em segundos: o custo é pequeno.
+- **Resultado:** 20 de 20 verdes depois da correção. A suíte completa passou na instalação limpa.
+
+### 0b. Janelas de 01/12 sem rodada gravada
+
+- **Causa:** a revisão de contagem da E8 mandou tarefas reais ao agente, e as rodadas não foram gravadas em `evidence/`.
+  - 11:08–11:25: leitura de gasto `revisao-b1-a2-dec` às 11:14. 31 traces de tarefa nessa janela.
+  - 12:45–13:10: contagens B1 (execução 2 em 12:47:44) e `final-contagens` (leitura às 12:55). 48 traces de tarefa nessa janela.
+- Os totais de traces são compatíveis com as execuções registradas na E8, mas não somei as tarefas de cada execução. Não há log por tarefa para confirmar cada uma.
+- Os resumos dos traces estão em `evidence/e10/tempo/`.
+
+### 0c. Exportações antes da destruição
+
+- `evidence/e10/prometheus/series-alertas-e-contadores.json`: as três expressões de alerta e os dois contadores
+  desde 28/11, passo de 60 s (63 KB).
+- `evidence/e10/tempo/`: resumo por tarefa das duas janelas de revisão (79 traces, nenhum ausente).
+- `evidence/e9/*/etapas.jsonl` e `traces-guardados/`: extração das rodadas da E9 a partir do Tempo.
+- O restante já estava em `evidence/e6`, `e7` e `e8`.
+
+### 1. Instalação limpa
+
+Todos os passos, com o log bruto em `evidence/e10/instalacao/tempos.log`:
+
+| Fase | Tempo | Observação |
+|---|---|---|
+| Clone da `e10` em pasta nova | 1 s | |
+| `.env` a partir do exemplo, com segredos preenchidos sem imprimir | < 1 s | Chave copiada do `.env` atual; senhas e HMAC gerados |
+| `docker compose pull --ignore-buildable`, primeira tentativa | 540 s | Falhou: `connection reset by peer` |
+| Pull, segunda tentativa | 300 s | Passou |
+| `docker compose build --no-cache` | 391 s | Código de saída 0 |
+| Subida de postgres, OpenFGA e LGTM, primeira vez | 74 s | Falhou: migração do OpenFGA com senha recusada |
+| Subida de postgres, OpenFGA e LGTM, depois do refazer | 28 s | Volume novo |
+| `seed load` | 7 s | IDs gravadas no `.env` |
+| `docker compose up -d` (tudo) | 4 s | Porta 8080 ocupada; usei `AGENT_PORT=18080` |
+| Smoke: 5 tarefas c=1 e 5 tarefas c=5 (primeira tarefa respondida inclusa) | 19 s | 10 de 10 `ok` |
+| Testes de integração pelo Compose | 424 s | 2, 12 e 4 testes passam |
+| `cargo test --workspace` (host) | 111 s | Todas as suítes verdes |
+
+- **Total de ponta a ponta:** 26 min, com a falha de rede, o volume anômalo e o refazer. **Soma das fases que deram
+  certo:** cerca de 12,5 min. O alvo de 15 min foi cumprido só nessa soma, não no relógio.
+- **Onde está o tempo:** o build sem cache (391 s) é a maior fase do caminho bem-sucedido. O pull depende da rede.
+- **Mudança mais barata, não medida:** reaproveitar camadas de dependências Rust entre os estágios do Dockerfile,
+  para não compilar as mesmas dependências mais de uma vez.
+
+### Achados da instalação (corrigidos nesta etapa)
+
+1. **O Compose exigia as IDs do OpenFGA até para `pull`.** O `tests-real` tinha `:?` em `OPENFGA_MODEL_ID`, e o
+   Compose valida todos os serviços. Como as IDs só existem depois do `seed load`, a instalação não tinha como começar.
+   **Correção (`cb56807`):** `:-` nos três serviços que as leem (`tests`, `tests-real`, `search-api`). O `search-api`
+   passou a tratar valor vazio como ausente; sem isso, `env::var` devolveria `Ok("")` e a busca subiria sem store.
+2. **O volume `case-atlas_pgdata` já tinha dados antes do primeiro start**, criado às 00:13:54 UTC (no fim do build).
+   A senha do papel `openfga` não batia. Não encontrei o processo que criou esse volume. Removido com `docker compose down -v`
+   nesta pasta, que é o único projeto com o nome `case-atlas`.
+3. **A porta 8080 está ocupada** por `projectx-local-web`, de outro projeto. O README agora manda usar `AGENT_PORT`.
+4. **O README dizia "duas linhas `test result`, com 6 e 4 testes".** A saída real tem três blocos, com 2, 12 e 4 testes.
+5. **O `carga.py` tinha 8090 como porta padrão**, e o README diz 8080. Os comandos agora passam `--agente`.
+
+### Alertas carregados pelo arquivo
+
+- Na subida limpa, as três regras têm proveniência `file`. Nenhuma foi aplicada pela API.
+- `inactive` nas três no fim do smoke test (nenhuma em Firing).
+- O p95 de 9,25 s logo depois do smoke test mostra que o A2 pode entrar em Pending com uma rajada curta. Ele só
+  dispara se o p95 ficar acima de 6 s por 10 minutos seguidos, e a janela se esvazia quando as tarefas param.
+
+### Smoke test e demo
+
+- Smoke (conjunto `piloto`): c=1 e c=5, 5 tarefas `ok` em cada nível. Saídas em `evidence/e10/smoke-c1` e `smoke-c5`.
+- Demo (`carga/demo.sh`, conjunto `demo`, 3 tarefas sintéticas): 3 `ok`, com trace_id impresso.
+- Consultas de `docs/consultas_demo.md` rodadas nesta instalação: TraceQL, PromQL e LogQL funcionam; a correlação
+  log → trace devolve a linha esperada.
+
+### Gasto e disco
+
+- **Gasto da E10:** US$ 0,0050 (leitura 0,44663 → 0,45163; a chave tem atraso). Teto: US$ 0,30.
+- **Disco:** 92% no início da etapa, com 19 GB livres. No fim, 92% com 18 GB livres. Antes da instalação limpa,
+  removi as imagens deste projeto (`case-atlas:*`, `grafana/otel-lgtm:0.41.2`, `openfga/openfga:v1.23.0`,
+  `postgres:16.16`), o que liberou cerca de 3 GB, para 89%. Depois, o build e as imagens baixadas voltaram a 92%.
+  Imagens de outros projetos (incluindo `rust` e `debian`) não foram tocadas.
+
+### Pendências e limites
+
+- **Horas de trabalho e de uso de IA não foram medidas** nesta sessão. Registrar por Renan.
+- A pilha limpa continua no ar, com o mesmo nome de projeto (`case-atlas`) do diretório principal. Um
+  `docker compose up` ali vai conflitar com ela.
+- A instalação limpa foi feita a partir da branch local. A `e10` não foi enviada.
+- Não testado: o `tests-real` (gasta crédito). Não testado: o `base` completo (25 tarefas) na instalação limpa.
+- Correção de contagem: a E9 tinha escrito "44 de 100". O número certo é **44 de 99** (ver `docs/antes_depois.md`).
