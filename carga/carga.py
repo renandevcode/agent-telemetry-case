@@ -82,7 +82,7 @@ def enviar(agente, uid, pergunta, ordem, tipo, equipe, email, inicio_run):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--conjunto", required=True, choices=["piloto", "completude", "base"])
+    p.add_argument("--conjunto", required=True, choices=["piloto", "completude", "base", "demo"])
     p.add_argument("--concorrencia", required=True, type=int)
     p.add_argument("--saida", required=True)
     p.add_argument("--agente", default="http://127.0.0.1:8090")

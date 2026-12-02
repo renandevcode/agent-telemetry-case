@@ -167,6 +167,20 @@
         "tipo": "multipagina",
         "pergunta": "Liste todas as oportunidades do CRM, uma página depois da outra."
       }
+    ],
+    "demo": [
+      {
+        "tipo": "ampla",
+        "pergunta": "Quais oportunidades ganhas fecharam em fevereiro de 2026?"
+      },
+      {
+        "tipo": "estreita",
+        "pergunta": "Quais registros de oportunidades ganhas fecharam em março de 2026?"
+      },
+      {
+        "tipo": "sem_resultado",
+        "pergunta": "Quais oportunidades ganhas fecharam em 1 de janeiro de 2030?"
+      }
     ]
   }
 }
