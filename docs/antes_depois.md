@@ -10,7 +10,7 @@ Preços para tokens equivalentes, sem desconto de cache: entrada US$ 0,15/M, sa�
 |---|---|---|---|
 | B1 (linha de base) | 99 | **44** (44,4%) | 54 |
 | A2 | 100 | **98** (98,0%) | 2 |
-| A3 (1 rodada, c=5) | 25 | **25** (100%) | 0 |
+| A3 (uma rodada só, indicativo; c=5) | 25 | **25** (100%) | 0 |
 
 B1 tem 100 tarefas; uma falhou por saldo externo e não entra como resposta final. As rodadas do
 `-saldo-falhou` ficam fora desta conta.
@@ -42,7 +42,7 @@ Custo equivalente médio por tarefa: B1 US$ 0,000689 e A2 US$ 0,000609 em c=1; B
 A2 US$ 0,000539 em c=5. O custo medido na chave (leitura antes e depois de cada rodada) não entra
 nesta conta: ele tem atraso de minutos.
 
-## A3 (uma rodada, c=5)
+## A3 (uma rodada só, c=5): indicativo
 
 Pareamento com `evidence/e8/A2-c5-r1` (24 pares, mesma sequência de buscas, ambas `ok`):
 

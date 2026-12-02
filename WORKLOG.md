@@ -1368,3 +1368,30 @@ Todos os passos, com o log bruto em `evidence/e10/instalacao/tempos.log`:
 - A instalação limpa foi feita a partir da branch local. A `e10` não foi enviada.
 - Não testado: o `tests-real` (gasta crédito). Não testado: o `base` completo (25 tarefas) na instalação limpa.
 - Correção de contagem: a E9 tinha escrito "44 de 100". O número certo é **44 de 99** (ver `docs/antes_depois.md`).
+
+## E10b: revisão final da E10 (sem gasto pago, pilha sem mudanças)
+
+- **Sanitização** sobre tudo que a E10 adicionou (`evidence/e10`, `evidence/e9`, `docs/`, `README.md`, `carga/`, `WORKLOG.md`;
+  66 arquivos):
+  - e-mails reais: nenhum (só o domínio sintético `@example.invalid`, usado pela carga);
+  - chaves no formato `sk-…`: nenhuma; valores reais de `OPENROUTER_API_KEY`, senhas e HMAC do `.env`: nenhum;
+  - perguntas de referência: nenhuma na evidência. A única ocorrência está em `carga/conjuntos.json`, que é o conjunto
+    sintético de carga do projeto, não evidência;
+  - UUIDs: 12 ocorrências, todas no atributo `task.id` dos traces guardados da E9. É o ID da tarefa gerado pelo agente,
+    que está na lista permitida de telemetria. Não é ID de registro do CRM.
+- **GRAFANA_PORT**: não existia; a porta `3000` estava fixa. Agora `127.0.0.1:${GRAFANA_PORT:-3000}`, com validação de
+  parse (`docker compose config --quiet`). O `lgtm` não foi recriado.
+- **`docs/explorar.md`**: seis comandos. Os de estado, de acesso cruzado e de trace foram rodados nesta etapa, e a saída
+  confere. Os de carga (uma tarefa por equipe, c=1 e c=5) não foram rodados, para não gastar; a saída e o custo vêm de
+  `evidence/e10/smoke-c1` e `smoke-c5`.
+- **Acesso cruzado sem modelo**: registro `team` da `time-01`, busca pelo valor exato como usuário da `time-01`
+  (1 resultado, o registro) e da `time-02` (0 resultados, sem página seguinte). Essa é a prova de isolamento pelo caminho
+  da busca. Não cobre o caminho pelo agente, que gasta crédito.
+- **Nome do projeto do Compose**: `case-atlas` nas duas pastas, porque o `compose.yaml` fixa `name: case-atlas`. A pilha
+  ativa está na pasta da instalação limpa (`/home/renan/Documentos/atlas-instalacao-limpa`). `docker compose ps` na pasta
+  principal lista os mesmos contêineres. **Um `up` ou `down` em qualquer uma das duas age na mesma pilha.**
+- **Tempo da instalação no README:** "cerca de 13 min medidos com as imagens base já baixadas, mais o tempo de rede dos
+  pulls; a primeira tentativa levou 26 min com falha de rede". Incluída a nota sobre o volume do Postgres com outra senha.
+- **Risco da troca de compose:** o arquivo da pilha ativa passou a ter `GRAFANA_PORT`. Um `docker compose up` sem
+  `--no-deps` vai recriar o `lgtm` (sem volume de dados). Não rodar `up` ali sem `--no-deps`.
+- **Gasto da E10b:** US$ 0. A pilha não foi reiniciada.

@@ -35,6 +35,7 @@ Tempos medidos na instalação limpa de 02/12/2026 (máquina com 8 CPUs, disco d
    - `POSTGRES_PASSWORD` e `OPENFGA_DB_PASSWORD`: `openssl rand -hex 16`.
    - `CURSOR_HMAC_KEY`: `openssl rand -hex 32`.
    - `AGENT_PORT`: use `18080` se a `8080` estiver ocupada (nesta máquina estava, com outro projeto).
+   - `GRAFANA_PORT`: opcional, padrão `3000`, publicada só em `127.0.0.1`.
 3. **Baixar as imagens** (300 s; uma tentativa anterior caiu após 540 s por falha de rede):
    `docker compose pull --ignore-buildable`
 4. **Construir sem cache** (391 s): `docker compose build --no-cache`. Com cache local, o tempo é menor; não medido.
@@ -47,9 +48,9 @@ Tempos medidos na instalação limpa de 02/12/2026 (máquina com 8 CPUs, disco d
    `docker run --rm --network case-atlas_internal busybox:1.37 wget -qO- http://case-atlas-search-api-1:8081/ready`
    deve responder `{"status":"ok"}`.
 
-Soma das fases que deram certo: cerca de 12,5 min. O relógio de ponta a ponta marcou 26 min, porque
-incluiu a falha de rede no pull, um volume com dados de uma tentativa anterior (removido com
-`docker compose down -v`) e o refazer. Esse volume não foi explicado. Ver `WORKLOG.md`, seção E10.
+Tempo de instalação: cerca de 13 min medidos com as imagens base já baixadas, mais o tempo de rede dos pulls; a primeira tentativa levou 26 min com falha de rede. Log bruto em `evidence/e10/instalacao/tempos.log`.
+
+Se o volume do Postgres já existir com outra senha (por exemplo, de uma instalação anterior), o papel `openfga` não autentica. Rode `docker compose down -v` (apaga o volume deste projeto) e suba de novo.
 
 ## Testes
 
@@ -88,7 +89,9 @@ AGENT_PORT=18080 carga/demo.sh
 
 ## Onde ver traces, métricas e logs
 
-Grafana em `http://127.0.0.1:3000`, em **Explore**: fontes `tempo`, `prometheus` e `loki`.
+Os comandos para explorar a pilha, com saída esperada e custo, estão em `docs/explorar.md`.
+
+Grafana em `http://127.0.0.1:${GRAFANA_PORT:-3000}`, em **Explore**: fontes `tempo`, `prometheus` e `loki`.
 As consultas prontas estão em `docs/consultas_demo.md`. Os alertas ficam em **Alerting → Alert rules → pasta Atlas**.
 
 ## SLOs e alertas
