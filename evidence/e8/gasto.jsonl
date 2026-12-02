@@ -47,3 +47,4 @@
 {"quando_utc": "2026-12-01T19:32:02+00:00", "rotulo": "E9-B1-c5-r5-antes", "uso_usd": 0.426066, "limite_usd": 3}
 {"quando_utc": "2026-12-01T19:32:23+00:00", "rotulo": "E9-B1-c5-r5-depois", "uso_usd": 0.44172972, "limite_usd": 3}
 {"quando_utc": "2026-12-01T19:42:54+00:00", "rotulo": "E9-fim", "uso_usd": 0.44662962, "limite_usd": 3}
+{"quando_utc": "2026-12-02T00:30:12+00:00", "rotulo": "e10-fim-smoke-demo", "uso_usd": 0.45162762, "limite_usd": 3}

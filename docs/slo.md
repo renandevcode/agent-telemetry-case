@@ -32,7 +32,7 @@ métrica: a separação c=1 e c=5 é feita pelas rodadas da evidência, não pel
 
 **c) Completude.** Mede: respostas finais com `finish_reason=stop` / respostas finais.
 Fonte: traces (`llm.finish_reason` da última chamada de cada tarefa). Medido: B1 44%
-(44 de 100 tarefas; 40 a 48% por rodada), A2 98% (98 de 100; c=1 100%, c=5 96%), A3 100% (25 de 25). **Alvo: ≥ 95%.** Não há
+(44 de 99 respostas finais; a 100ª tarefa falhou e não tem resposta final; 40 a 48% por rodada), A2 98% (98 de 100; c=1 100%, c=5 96%), A3 100% (25 de 25). **Alvo: ≥ 95%.** Não há
 métrica de "resposta final"; o alerta usa o proxy de truncamento (`length` sobre todas as
 chamadas ao modelo), que separa as variantes: B1 20 a 24%, A2 e A3 0 a 2%.
 
