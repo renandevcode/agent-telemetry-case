@@ -71,7 +71,7 @@ services:
       # Alertas (E9): provisionamento do Grafana, somente leitura. Ver docs/slo.md.
       - ./infra/lgtm/alertas-atlas.yaml:/otel-lgtm/grafana/conf/provisioning/alerting/alertas-atlas.yaml:ro
     ports:
-      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
     networks: [internal]
 
   agent:
