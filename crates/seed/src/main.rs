@@ -142,8 +142,9 @@ async fn verify(pool: &sqlx::PgPool, openfga_url: &str) -> Result<(), Box<dyn Er
         let do_openfga = fga.viewable_records(&store_id, &model_id, *user_id).await?;
         if do_crm != do_openfga {
             divergencias += 1;
+            // Sem o UUID do usuário: o log vai para o Loki. Sai só o número da divergência.
             tracing::error!(
-                usuario = %user_id,
+                divergencia = divergencias,
                 crm = do_crm.len(),
                 openfga = do_openfga.len(),
                 "conjunto de acesso divergente"
