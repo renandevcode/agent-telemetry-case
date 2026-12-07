@@ -6,6 +6,7 @@ members = [
     "crates/agent",
     "crates/search-api",
     "crates/seed",
+    "crates/carga",
 ]
 
 [workspace.package]

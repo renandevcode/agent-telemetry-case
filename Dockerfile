@@ -13,8 +13,10 @@ COPY crates/telemetry/Cargo.toml crates/telemetry/
 COPY crates/agent/Cargo.toml crates/agent/
 COPY crates/search-api/Cargo.toml crates/search-api/
 COPY crates/seed/Cargo.toml crates/seed/
+COPY crates/carga/Cargo.toml crates/carga/
 RUN for c in common telemetry; do mkdir -p crates/$c/src && echo "" > crates/$c/src/lib.rs; done \
  && for c in agent search-api seed; do mkdir -p crates/$c/src && echo "fn main() {}" > crates/$c/src/main.rs; done \
+ && mkdir -p crates/carga/src/bin && for c in carga alertas; do echo "fn main() {}" > crates/carga/src/bin/$c.rs; done \
  && cargo build --release --workspace --bins --locked \
  && rm -rf crates/*/src
 # Camada 2: código real. Recompila só os crates da própria workspace. O `touch` é necessário:
