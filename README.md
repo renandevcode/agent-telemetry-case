@@ -36,17 +36,19 @@ Tempos medidos na instalação limpa de 02/12/2026 (máquina com 8 CPUs, disco d
    - `CURSOR_HMAC_KEY`: `openssl rand -hex 32`.
    - `AGENT_PORT`: use `18080` se a `8080` estiver ocupada (nesta máquina estava, com outro projeto).
    - `GRAFANA_PORT`: opcional, padrão `3000`, publicada só em `127.0.0.1`.
-3. **Baixar as imagens** (300 s; uma tentativa anterior caiu após 540 s por falha de rede):
-   `docker compose pull --ignore-buildable`
-4. **Construir sem cache** (391 s): `docker compose build --no-cache`. Com cache local, o tempo é menor; não medido.
-5. **Subir o banco, o OpenFGA e a observabilidade** (28 s): `docker compose up -d postgres openfga lgtm`
-6. **Carregar o CRM e as permissões** (7 s): `docker compose --profile seed run --rm seed load`.
-   Ele imprime `OPENFGA_STORE_ID` e `OPENFGA_MODEL_ID`: copie as duas linhas para o `.env`.
-   Antes disso, o Compose sobe sem essas variáveis (elas ficam vazias de propósito).
-7. **Subir tudo** (4 s): `docker compose up -d`
-8. **Conferir**: `curl -s http://127.0.0.1:18080/ready` deve responder 200. A busca fica só na rede interna:
-   `docker run --rm --network case-atlas_internal busybox:1.37 wget -qO- http://case-atlas-search-api-1:8081/ready`
+3. **Subir tudo, em um comando**: `scripts/subir.sh`. Ele baixa as imagens, constrói a aplicação, sobe banco,
+   OpenFGA e observabilidade, carrega o CRM e as permissões, grava os IDs do OpenFGA no `.env` e espera o agente
+   responder em `/ready`. Pode ser rodado de novo sem perder dados. Ao final imprime as URLs do agente e do Grafana.
+   Não apaga volumes. Código de saída 0 quer dizer que o ambiente está no ar.
+4. **Conferir**: `curl -s http://127.0.0.1:${AGENT_PORT:-8080}/ready` deve responder `{"status":"ok"}`. A busca fica só
+   na rede interna: `docker run --rm --network case-atlas_internal busybox:1.37 wget -qO- http://case-atlas-search-api-1:8081/ready`
    deve responder `{"status":"ok"}`.
+
+Os passos que o script executa, para quem quiser rodar à mão: `docker compose pull --ignore-buildable`;
+`docker compose build`; `docker compose up -d postgres openfga lgtm`; `docker compose --profile seed run --rm seed load`
+(copiar as linhas `OPENFGA_STORE_ID` e `OPENFGA_MODEL_ID` para o `.env`); `docker compose up -d --no-deps search-api agent`.
+Não use `docker compose up -d` sem `--no-deps` depois da instalação: ele pode recriar o `lgtm`, que não tem volume.
+Os tempos abaixo são da instalação limpa com `build --no-cache`, que o script não usa.
 
 Tempo de instalação: cerca de 13 min medidos com as imagens base já baixadas, mais o tempo de rede dos pulls; a primeira tentativa levou 26 min com falha de rede. Log bruto em `evidence/e10/instalacao/tempos.log`.
 
@@ -68,6 +70,14 @@ Resultado medido na instalação limpa:
 - `fmt` e `clippy` passam, sem avisos.
 
 O teste de isolamento com o modelo real (`tests-real`) gasta crédito e não está nesta lista.
+
+## Por que Python nos scripts
+
+O plano pede Rust também no executor e no gerador, e exige justificar outra linguagem. Os scripts de `carga/` são
+Python 3. O motivo registrado: o driver `carga/carga.py` usa só a biblioteca padrão, e as análises (`carga/*.py`)
+foram escritas depois da versão medida, para ler os arquivos de evidência, sem tocar no código do agente. Não está
+registrado por que Python e não Rust para essas ferramentas; a escolha foi pragmática (leitura de JSON e estatística
+simples). `carga/alertas_e9.py` usa PyYAML para ler o arquivo de alertas; é a única dependência fora da biblioteca padrão.
 
 ## Carga em dois níveis (smoke)
 
@@ -94,6 +104,14 @@ Os comandos para explorar a pilha, com saída esperada e custo, estão em `docs/
 Grafana em `http://127.0.0.1:${GRAFANA_PORT:-3000}`, em **Explore**: fontes `tempo`, `prometheus` e `loki`.
 As consultas prontas estão em `docs/consultas_demo.md`. Os alertas ficam em **Alerting → Alert rules → pasta Atlas**.
 
+## Avisos no Slack
+
+1. Crie um webhook de entrada no Slack (app com *Incoming Webhooks* ativo, canal escolhido) e copie a URL.
+2. Coloque a URL no `.env`, na linha `SLACK_WEBHOOK_URL=`. Ela é um segredo: não a cole em chats nem em arquivos versionados.
+3. Com o `lgtm` no ar, rode `scripts/configura_slack.sh`. Ele grava o contato `atlas-slack` e aponta a rota padrão do Grafana para ele.
+
+Limitação medida: o Grafana só aceita o webhook em `settings.endpointUrl`. Por isso a URL fica guardada no banco do Grafana, em texto, e aparece para quem abrir o contato na interface. Esse banco fica dentro do contêiner, em um Grafana local, mas a URL ainda deve ser tratada como segredo. Se a URL vazar, remova o webhook no Slack e gere outro.
+
 ## SLOs e alertas
 
 `docs/slo.md`: quatro SLIs com alvos e a conta de cada um, três alertas com o limiar e o runbook, e a validação
@@ -115,8 +133,9 @@ sobre o histórico.
 - **Cursor assinado.** O cursor de paginação é assinado com `CURSOR_HMAC_KEY`. Cursor de outros filtros ou de outro
   usuário é rejeitado.
 - **Identidade vinda da tarefa.** O usuário vem da tarefa, e não do texto da pergunta.
-- **Telemetria sem conteúdo.** Não sai pergunta, resposta, conteúdo do CRM, ID de registro nem e-mail. Usuário aparece
-  só como HMAC.
+- **Telemetria sem conteúdo.** Não sai pergunta, resposta, conteúdo do CRM, ID de registro nem e-mail. A telemetria do agente e da
+  busca não tem atributo de usuário. Exceções fora da tarefa: o log de divergência do `seed` grava o UUID de um
+  usuário sintético, e a carga grava em `evidence/` um hash truncado do e-mail sintético.
 - **Modelo e provedor fixados.** Provedor `mistral/zdr`, sem fallback: se ele não atender, a chamada falha.
 
 ## Limitações conhecidas
