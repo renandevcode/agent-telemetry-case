@@ -1395,3 +1395,11 @@ Todos os passos, com o log bruto em `evidence/e10/instalacao/tempos.log`:
 - **Risco da troca de compose:** o arquivo da pilha ativa passou a ter `GRAFANA_PORT`. Um `docker compose up` sem
   `--no-deps` vai recriar o `lgtm` (sem volume de dados). Não rodar `up` ali sem `--no-deps`.
 - **Gasto da E10b:** US$ 0. A pilha não foi reiniciada.
+
+## 07/12/2026: driver e alertas migrados para Rust
+
+- **Decisão:** o executor (`carga/carga.py`) e a ferramenta de alertas (`carga/alertas_e9.py`) viraram o crate `crates/carga`, com os binários `carga` e `alertas`. Motivo: o plano prefere Rust no executor e no gerador, e o projeto não tinha justificativa para o Python ali.
+- **Verificado sem gasto:** o `carga` e o `carga.py` rodaram contra um agente falso (fora do repositório, sem modelo). Os registros batem campo a campo, exceto tempo e `trace_id`, e o hash do usuário é igual. Na falha (agente fora do ar), os dois gravam `falha_transporte`. O `alertas --conferir` em Rust e em Python dá zero divergências no Grafana.
+- **Validação de alertas:** a consulta de intervalo foi dividida em blocos de 5 mil pontos, porque o Prometheus recusa mais de 11 mil. **Limitação:** o Prometheus perdeu o histórico quando o `lgtm` foi recriado nesta sessão, então a validação atual não reproduz a janela de 28/11 (dá zero pontos). O arquivo `evidence/e9/validacao-alertas.json` não foi tocado.
+- **Mantidos em Python:** análises (`carga/*.py`), `uso_chave.py` e `etapas_e8.py`. O `revisao_e8.py` ficou com cópias das duas funções que usava do driver.
+- **Não executado:** `carga/demo.sh` e `carga/rodada_e8.sh` foram alterados para o binário Rust, mas não rodaram: fazem chamadas pagas ao modelo, e não há autorização registrada para isso.
