@@ -45,6 +45,7 @@ groups:
         labels:
           severidade: critica
           slo: sucesso-tarefa
+          dono: plantao-operacao
         annotations:
           summary: "Mais de 14,4% das tarefas falharam na última hora e nos últimos 5 minutos (orçamento de 28 dias gasto em ritmo de 2% por hora)."
           runbook: "1) Veja em Tempo o task.status e o llm.erro_categoria das tarefas com falha. 2) Se for falha_dependencia com llm.http_status 503 ou saldo: confira /credits e a conta do provedor. 3) Se for busca: confira search-api e OpenFGA (docker compose ps; não recrie o lgtm)."
@@ -86,6 +87,7 @@ groups:
         labels:
           severidade: aviso
           slo: latencia-p95
+          dono: dono-agente
         annotations:
           summary: "p95 da duração de tarefa com sucesso acima de 6 s por 10 minutos."
           runbook: "1) Veja atlas.llm.duracao e atlas.busca.duracao no Prometheus: o gargalo é o modelo ou a busca? 2) Se for o modelo, confira a fila do provedor e o finish_reason (respostas longas aumentam a latência). 3) Se for a busca, confira o pool do banco (atlas.db.duracao) e o OpenFGA."
@@ -127,6 +129,7 @@ groups:
         labels:
           severidade: aviso
           slo: completude
+          dono: dono-prompt
         annotations:
           summary: "Mais de 10% das chamadas ao modelo terminaram por limite de tokens (finish_reason=length) nos últimos 10 minutos."
           runbook: "1) Confirme o prompt do sistema em uso (imagem e commit) e compare com a última versão aceita (A2 ou A3). 2) Se a instrução de resposta curta sumiu ou mudou, restaure e reimplante só o agente (docker compose up -d --no-deps agent). 3) Verifique AGENT_MAX_TOKENS antes de aumentar o limite: aumentar muda custo e latência."
