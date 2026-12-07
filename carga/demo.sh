@@ -5,7 +5,8 @@
 set -eu
 cd "$(dirname "$0")/.."
 SAIDA=evidence/demo
-python3 -I carga/carga.py --conjunto demo --concorrencia 1 --saida "$SAIDA" \
+cargo build -q --release -p carga
+target/release/carga --conjunto demo --concorrencia 1 --saida "$SAIDA" \
   --agente "http://127.0.0.1:${AGENT_PORT:-8080}"
 python3 -I - "$SAIDA" <<'PY'
 import json, pathlib, sys

@@ -1,5 +1,5 @@
 # Alertas do agente de CRM (E9). Provisionamento do Grafana: montado somente leitura no
-# serviço lgtm (ver compose.yaml) e aplicado também pela API (carga/alertas_e9.py --aplicar).
+# serviço lgtm (ver compose.yaml) e aplicado também pela API (cargo run -p carga --bin alertas -- --aplicar).
 # Fonte dos limiares: docs/slo.md. Os três alertas usam só métricas já exportadas pelo agente.
 apiVersion: 1
 groups:

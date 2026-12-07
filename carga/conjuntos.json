@@ -1,6 +1,6 @@
 {
   "versao": 1,
-  "descricao": "Carga sintética da E6. Perguntas fixas, em português, sem dado real. O usuário de cada tarefa é escolhido pelo índice (equipe e posição) pelo driver carga/carga.py. O tipo é a intenção; o tipo medido (candidatos e páginas) vem dos traces.",
+  "descricao": "Carga sintética da E6. Perguntas fixas, em português, sem dado real. O usuário de cada tarefa é escolhido pelo índice (equipe e posição) pelo driver de carga (crate carga, binário carga). O tipo é a intenção; o tipo medido (candidatos e páginas) vem dos traces.",
   "conjuntos": {
     "piloto": [
       {

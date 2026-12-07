@@ -71,21 +71,22 @@ Resultado medido na instalação limpa:
 
 O teste de isolamento com o modelo real (`tests-real`) gasta crédito e não está nesta lista.
 
-## Por que Python nos scripts
+## Ferramentas em Rust e análises em Python
 
-O plano pede Rust também no executor e no gerador, e exige justificar outra linguagem. Os scripts de `carga/` são
-Python 3. O motivo registrado: o driver `carga/carga.py` usa só a biblioteca padrão, e as análises (`carga/*.py`)
-foram escritas depois da versão medida, para ler os arquivos de evidência, sem tocar no código do agente. Não está
-registrado por que Python e não Rust para essas ferramentas; a escolha foi pragmática (leitura de JSON e estatística
-simples). `carga/alertas_e9.py` usa PyYAML para ler o arquivo de alertas; é a única dependência fora da biblioteca padrão.
+O driver de carga (`carga`) e a ferramenta de alertas (`alertas`) são Rust, no crate `crates/carga`, como pede o
+plano. Os scripts de análise em `carga/*.py` continuam em Python, com biblioteca padrão. O plano exige justificar
+outra linguagem. O motivo registrado: as análises foram escritas depois da versão medida, para ler as evidências
+sem tocar no código do agente, e Python era o mais direto para isso. Não está registrado por que Python e não Rust
+para as análises; essa escolha ainda precisa ser confirmada.
 
 ## Carga em dois níveis (smoke)
 
 Use o conjunto `piloto` (5 tarefas) com concorrência 1 e 5. Para a medição completa, use `base` (25 tarefas).
 
 ```sh
-python3 -I carga/carga.py --conjunto piloto --concorrencia 1 --saida evidence/e10/smoke-c1 --agente http://127.0.0.1:18080
-python3 -I carga/carga.py --conjunto piloto --concorrencia 5 --saida evidence/e10/smoke-c5 --agente http://127.0.0.1:18080
+cargo build -q --release -p carga   # uma vez, antes da medição
+target/release/carga --conjunto piloto --concorrencia 1 --saida evidence/e10/smoke-c1 --agente http://127.0.0.1:18080
+target/release/carga --conjunto piloto --concorrencia 5 --saida evidence/e10/smoke-c5 --agente http://127.0.0.1:18080
 ```
 
 Resultado medido: 5 de 5 tarefas `ok` em cada nível. Duração do conjunto: 14 s (c=1) e 4 s (c=5). Custo: cerca de US$ 0,0001,

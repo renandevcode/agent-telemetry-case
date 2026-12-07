@@ -2,7 +2,7 @@
 
 Fonte única dos números: `evidence/e6` a `evidence/e8` (rodadas medidas) e a validação em
 `evidence/e9/validacao-alertas.json`. Regras de alerta: `infra/lgtm/alertas-atlas.yaml`
-(aplicadas também pela API do Grafana; conferidas com `carga/alertas_e9.py --conferir`).
+(aplicadas também pela API do Grafana; conferidas com `cargo run -p carga --bin alertas -- --conferir`).
 
 ## Métricas usadas (já existentes no Prometheus, job `agent`)
 
@@ -79,7 +79,7 @@ Runbook:
 ## Validação em dados reais (E6 a E8)
 
 Expressões avaliadas como consulta de intervalo (passo de 60 s) sobre o histórico do Prometheus,
-desde 28/11: `carga/alertas_e9.py --validar`. Resumo (detalhe em `evidence/e9/validacao-alertas.json`):
+desde 28/11: `cargo run -p carga --bin alertas -- --validar`. Resumo (detalhe em `evidence/e9/validacao-alertas.json`):
 
 - **A2** fica verdadeira nas rodadas de baseline E6 (10 min, 29/11) e nas janelas da B1
   (11 min, 30/11). Na rodada A2 de 30/11 (17:25) fica verdadeira 9 min, abaixo do `for`: não dispara.
