@@ -178,24 +178,34 @@ fn sequencias(pontos: &[f64]) -> Vec<(f64, f64)> {
     saida
 }
 
+/// Prometheus recusa consultas com mais de 11 mil pontos por série. Com passo de 60 s, a janela
+/// de validação (desde 28/11) passa desse limite, então a consulta é dividida em blocos.
+const PONTOS_POR_BLOCO: i64 = 5_000;
+
 /// Pontos em que a expressão é verdadeira, no intervalo [inicio, fim] com passo de 60 s.
 async fn consulta(g: &Grafana, expr: &str, inicio: i64, fim: i64) -> Result<Vec<f64>, String> {
-    let dados = g
-        .get(
-            "/api/datasources/proxy/uid/prometheus/api/v1/query_range",
-            &[
-                ("query", expr.to_string()),
-                ("start", inicio.to_string()),
-                ("end", fim.to_string()),
-                ("step", "60".to_string()),
-            ],
-        )
-        .await?;
-    let serie = &dados["data"]["result"][0]["values"];
-    Ok(serie
-        .as_array()
-        .map(|pares| pares.iter().filter_map(|p| p[0].as_f64()).collect())
-        .unwrap_or_default())
+    let mut pontos = Vec::new();
+    let mut ini = inicio;
+    while ini <= fim {
+        let fim_bloco = (ini + 60 * (PONTOS_POR_BLOCO - 1)).min(fim);
+        let dados = g
+            .get(
+                "/api/datasources/proxy/uid/prometheus/api/v1/query_range",
+                &[
+                    ("query", expr.to_string()),
+                    ("start", ini.to_string()),
+                    ("end", fim_bloco.to_string()),
+                    ("step", "60".to_string()),
+                ],
+            )
+            .await?;
+        if let Some(pares) = dados["data"]["result"][0]["values"].as_array() {
+            pontos.extend(pares.iter().filter_map(|p| p[0].as_f64()));
+        }
+        // O próximo bloco começa no passo seguinte: sem pontos repetidos nem buracos.
+        ini = fim_bloco + 60;
+    }
+    Ok(pontos)
 }
 
 async fn validar(g: &Grafana, raiz: &Path, saida: &Path) -> Result<(), String> {
