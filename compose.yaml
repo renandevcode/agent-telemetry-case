@@ -3,8 +3,9 @@
 #
 # Rede: `internal` não tem saída para fora do host. Busca, banco, OpenFGA e o
 # receptor de telemetria ficam ali. `egress` existe só para o agente falar com o
-# OpenRouter, e o serviço `tests` para o teste real de isolamento. Só a API do agente e o Grafana são publicados,
-# e só em 127.0.0.1.
+# OpenRouter, e o serviço `tests` para o teste real de isolamento. `public` existe só
+# para o Grafana: o Docker não publica portas de redes `internal`, então ele precisa de
+# uma rede com saída. Só a API do agente e o Grafana são publicados, e só em 127.0.0.1.
 
 name: case-atlas
 
@@ -65,6 +66,9 @@ services:
     environment:
       # Retenção de métricas: 30 dias (plano, seção 7). Padrão da imagem: 15 dias.
       PROMETHEUS_EXTRA_ARGS: --storage.tsdb.retention.time=30d
+      # Como a rede `public` tem saída, o Grafana não envia telemetria de uso nem verifica atualizações.
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
     volumes:
       # Config do Loki com retenção de 14 dias (ver infra/lgtm).
       - ./infra/lgtm/loki-config.yaml:/otel-lgtm/loki-config.yaml:ro
@@ -72,7 +76,7 @@ services:
       - ./infra/lgtm/alertas-atlas.yaml:/otel-lgtm/grafana/conf/provisioning/alerting/alertas-atlas.yaml:ro
     ports:
       - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
-    networks: [internal]
+    networks: [internal, public]
 
   agent:
     <<: *app
@@ -195,6 +199,7 @@ networks:
   internal:
     internal: true
   egress: {}
+  public: {}
 
 volumes:
   pgdata:
