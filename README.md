@@ -38,27 +38,38 @@ Python. Reserve espaço para as imagens e compilações: o ensaio anterior come�
 ```sh
 git clone https://github.com/renandevcode/agent-telemetry-case.git
 cd agent-telemetry-case
-cp .env.example .env
+bash scripts/subir.sh
 ```
 
-Preencha o `.env` localmente:
+Na primeira execução, cole sua chave do OpenRouter quando solicitado. A entrada fica oculta.
+O script cria o `.env` com acesso restrito ao seu usuário e gera automaticamente as senhas dos
+bancos e o segredo do cursor. Configurações existentes são preservadas. Não precisa instalar
+Rust ou Python para subir a aplicação pelo Docker.
+
+Cada avaliador usa sua própria chave, com saldo e limite de crédito configurados no provedor.
+A configuração e a subida não chamam o modelo; enviar uma pergunta pela interface gera cobrança.
+O modelo já está fixado em `mistralai/mistral-small-2603`, via OpenRouter, provedor `mistral/zdr`.
+
+Para apenas preparar a configuração, execute `bash scripts/configurar.sh`. Em ambiente sem
+terminal interativo, forneça `OPENROUTER_API_KEY` pelo ambiente. Não coloque a chave no comando
+salvo no histórico. A entrega não inclui chave de API nem o arquivo `.env`.
+
+Configurações opcionais no `.env`:
 
 | Variável | Configuração |
 |---|---|
-| `OPENROUTER_API_KEY` | Chave do provedor, com limite de crédito |
-| `POSTGRES_PASSWORD` | Senha local; pode ser gerada com `openssl rand -hex 16` |
-| `OPENFGA_DB_PASSWORD` | Outra senha, gerada separadamente |
-| `CURSOR_HMAC_KEY` | Segredo separado, gerado com `openssl rand -hex 32` |
-| `AGENT_PORT` | Opcional, padrão `8080`; escolha uma porta livre |
-| `GRAFANA_PORT` | Opcional, padrão `3000` |
+| `AGENT_PORT` | Padrão `8080`; altere se a porta estiver ocupada |
+| `GRAFANA_PORT` | Padrão `3000`; altere se a porta estiver ocupada |
+| `SLACK_WEBHOOK_URL` | Opcional; não é necessário para executar ou avaliar |
 
-Cada avaliador configura sua própria chave do OpenRouter em `OPENROUTER_API_KEY`.
-A entrega não inclui chave de API nem o arquivo `.env`.
-Os IDs `OPENFGA_STORE_ID` e `OPENFGA_MODEL_ID` são preenchidos pelo script de subida.
-O webhook do Slack é opcional. Segredos não devem ser publicados; `.env` e arquivos locais estão ignorados.
+Os IDs `OPENFGA_STORE_ID` e `OPENFGA_MODEL_ID` são preenchidos pela subida.
+Se já existir um volume de banco, mas faltarem suas senhas no `.env`, a configuração interrompe:
+recupere as credenciais existentes. O script não apaga volumes nem troca essas senhas.
+Configuração manual continua disponível pelo `.env.example`.
+
+Para conferir a execução:
 
 ```sh
-bash scripts/subir.sh
 docker compose ps
 docker compose exec -T agent agent --check-ready
 docker compose exec -T search-api search-api --check-ready
