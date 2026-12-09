@@ -131,7 +131,7 @@ mod exportacao {
     #[test]
     fn lote_recusado_pelo_destino_e_contado_como_perda_de_traces() {
         let provedor = SdkTracerProvider::builder()
-            .with_batch_exporter(DestinoRecusado)
+            .with_batch_exporter(crate::privacidade::SpansSeguros(DestinoRecusado))
             .build();
         let assinante = tracing_subscriber::registry()
             .with(DetectorDeFalhas)

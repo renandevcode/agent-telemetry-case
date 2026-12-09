@@ -14,6 +14,7 @@
 pub mod captura;
 pub mod falhas;
 pub mod permitidos;
+pub mod privacidade;
 
 use opentelemetry::global;
 use opentelemetry::metrics::ObservableCounter;
@@ -22,7 +23,7 @@ use opentelemetry_appender_tracing::layer::OpenTelemetryTracingBridge;
 use opentelemetry_otlp::{LogExporter, MetricExporter, SpanExporter};
 use opentelemetry_sdk::Resource;
 use opentelemetry_sdk::logs::SdkLoggerProvider;
-use opentelemetry_sdk::metrics::SdkMeterProvider;
+use opentelemetry_sdk::metrics::{PeriodicReader, SdkMeterProvider};
 use opentelemetry_sdk::propagation::TraceContextPropagator;
 use opentelemetry_sdk::trace::SdkTracerProvider;
 use tracing_subscriber::EnvFilter;
@@ -52,7 +53,8 @@ pub fn init(service_name: &'static str) -> Result<Telemetry, Box<dyn std::error:
             .map(|d| d.as_nanos())
             .unwrap_or(0)
     );
-    let resource = Resource::builder()
+    // Não incorporar OTEL_RESOURCE_ATTRIBUTES: pode conter dados livres nos três sinais.
+    let resource = Resource::builder_empty()
         .with_service_name(service_name)
         .with_attribute(opentelemetry::KeyValue::new(
             "service.instance.id",
@@ -66,7 +68,7 @@ pub fn init(service_name: &'static str) -> Result<Telemetry, Box<dyn std::error:
     // Traces: exportação em lotes, para não bloquear a requisição.
     let span_exporter = SpanExporter::builder().with_http().build()?;
     let tracer_provider = SdkTracerProvider::builder()
-        .with_batch_exporter(span_exporter)
+        .with_batch_exporter(privacidade::SpansSeguros(span_exporter))
         .with_resource(resource.clone())
         .build();
     let tracer = tracer_provider.tracer(service_name);
@@ -74,7 +76,12 @@ pub fn init(service_name: &'static str) -> Result<Telemetry, Box<dyn std::error:
     // Métricas: leitura periódica do SDK e envio por OTLP.
     let metric_exporter = MetricExporter::builder().with_http().build()?;
     let meter_provider = SdkMeterProvider::builder()
-        .with_periodic_exporter(metric_exporter)
+        .with_view(privacidade::vista_metricas)
+        .with_reader(
+            PeriodicReader::builder(metric_exporter)
+                .with_interval(std::time::Duration::from_secs(10))
+                .build(),
+        )
         .with_resource(resource.clone())
         .build();
     global::set_meter_provider(meter_provider.clone());
@@ -83,7 +90,7 @@ pub fn init(service_name: &'static str) -> Result<Telemetry, Box<dyn std::error:
     // Logs: a ponte do tracing envia cada evento como LogRecord com o contexto do span atual.
     let log_exporter = LogExporter::builder().with_http().build()?;
     let logger_provider = SdkLoggerProvider::builder()
-        .with_batch_exporter(log_exporter)
+        .with_batch_exporter(privacidade::LogsSeguros(log_exporter))
         .with_resource(resource)
         .build();
 
@@ -119,14 +126,14 @@ impl Telemetry {
         span.in_scope(|| tracing::info!("serviço encerrando"));
         drop(span);
 
-        if let Err(error) = self.tracer_provider.shutdown() {
-            eprintln!("falha ao exportar traces no encerramento: {error}");
+        if self.tracer_provider.shutdown().is_err() {
+            eprintln!("falha ao exportar traces no encerramento");
         }
-        if let Err(error) = self.meter_provider.shutdown() {
-            eprintln!("falha ao exportar métricas no encerramento: {error}");
+        if self.meter_provider.shutdown().is_err() {
+            eprintln!("falha ao exportar métricas no encerramento");
         }
-        if let Err(error) = self.logger_provider.shutdown() {
-            eprintln!("falha ao exportar logs no encerramento: {error}");
+        if self.logger_provider.shutdown().is_err() {
+            eprintln!("falha ao exportar logs no encerramento");
         }
     }
 }

@@ -35,6 +35,7 @@ fn metricas() -> &'static (SdkMeterProvider, InMemoryMetricExporter) {
     METRICAS.get_or_init(|| {
         let exportador = InMemoryMetricExporter::default();
         let provedor = SdkMeterProvider::builder()
+            .with_view(crate::privacidade::vista_metricas)
             .with_reader(PeriodicReader::builder(exportador.clone()).build())
             .build();
         global::set_meter_provider(provedor.clone());
@@ -45,17 +46,36 @@ fn metricas() -> &'static (SdkMeterProvider, InMemoryMetricExporter) {
 impl Captura {
     /// Instala a captura para a thread atual. O guard devolvido desfaz a instalação ao sair do escopo.
     pub fn iniciar() -> (Captura, tracing::subscriber::DefaultGuard) {
+        Self::iniciar_com_filtro(true)
+    }
+
+    /// Apenas controle positivo do detector de vazamentos: ignora a fronteira de produção.
+    pub fn iniciar_sem_filtro() -> (Captura, tracing::subscriber::DefaultGuard) {
+        Self::iniciar_com_filtro(false)
+    }
+
+    fn iniciar_com_filtro(filtrar: bool) -> (Captura, tracing::subscriber::DefaultGuard) {
         metricas();
         // Mesmo propagador do `init` de produção, para o `traceparent` sair nos testes também.
         global::set_text_map_propagator(TraceContextPropagator::new());
         let spans = InMemorySpanExporter::default();
-        let tracer_provider = SdkTracerProvider::builder()
-            .with_simple_exporter(spans.clone())
-            .build();
+        let builder = SdkTracerProvider::builder();
+        let tracer_provider = if filtrar {
+            builder
+                .with_simple_exporter(crate::privacidade::SpansSeguros(spans.clone()))
+                .build()
+        } else {
+            builder.with_simple_exporter(spans.clone()).build()
+        };
         let logs = InMemoryLogExporter::default();
-        let logger_provider = SdkLoggerProvider::builder()
-            .with_simple_exporter(logs.clone())
-            .build();
+        let builder = SdkLoggerProvider::builder();
+        let logger_provider = if filtrar {
+            builder
+                .with_simple_exporter(crate::privacidade::LogsSeguros(logs.clone()))
+                .build()
+        } else {
+            builder.with_simple_exporter(logs.clone()).build()
+        };
         let tracer = tracer_provider.tracer("teste");
         let assinante = tracing_subscriber::registry()
             .with(tracing_opentelemetry::layer().with_tracer(tracer))
@@ -99,22 +119,18 @@ impl Captura {
     pub fn texto_exportado(&self) -> String {
         let mut texto = String::new();
         for span in self.spans.get_finished_spans().unwrap_or_default() {
-            texto.push_str(&span.name);
-            for kv in &span.attributes {
-                texto.push_str(&format!(" {}={:?}", kv.key.as_str(), kv.value));
-            }
+            // Inclui status, eventos, links e escopo: só olhar atributos esconderia vazamentos.
+            texto.push_str(&format!("{span:?}"));
         }
         for log in self.logs.get_emitted_logs().unwrap_or_default() {
-            if let Some(corpo) = log.record.body() {
-                texto.push_str(&format!(" {corpo:?}"));
-            }
-            for (chave, valor) in log.record.attributes_iter() {
-                texto.push_str(&format!(" {}={valor:?}", chave.as_str()));
-            }
+            texto.push_str(&format!("{log:?}"));
         }
         for (nome, chave, valor) in self.atributos_de_metricas() {
             texto.push_str(&format!(" {nome} {chave}={valor}"));
         }
+        let (_, exportador) = metricas();
+        // Também cobre instrumentos sem labels, recursos e escopos das métricas.
+        texto.push_str(&format!("{:?}", exportador.get_finished_metrics()));
         texto
     }
 
@@ -240,6 +256,11 @@ fn soma_do_dado(
     match dado {
         AggregatedMetrics::U64(md) => de_u64(md, filtro),
         AggregatedMetrics::F64(md) => de_f64(md, filtro),
+        AggregatedMetrics::I64(MetricData::Sum(soma)) => soma
+            .data_points()
+            .filter(|p| casa(p.attributes(), filtro))
+            .map(|p| p.value() as f64)
+            .sum(),
         AggregatedMetrics::I64(_) => 0.0,
     }
 }

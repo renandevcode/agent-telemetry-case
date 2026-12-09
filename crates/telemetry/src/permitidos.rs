@@ -18,16 +18,13 @@ pub enum Sinal {
 /// caminho e linha do código, ID e nome da thread, tempo ocupado e ocioso. Não carregam
 /// dado de usuário; o caminho do arquivo é o do código-fonte.
 pub const AUTOMATICOS: &[&str] = &[
-    "otel.name",
     "otel.kind",
     "otel.status_code",
-    "otel.status_description",
     "otel.tracing_event_count",
     "code.file.path",
     "code.module.name",
     "code.line.number",
     "thread.id",
-    "thread.name",
     "busy_ns",
     "idle_ns",
     "target",
@@ -74,6 +71,12 @@ pub const SPAN: &[&str] = &[
     "db.operacao",
     "db.linhas",
     "authorization.resultado",
+    "authorization.http_status",
+    "authorization.erro_categoria",
+    "openfga.operation",
+    "openfga.allowed",
+    "request.id",
+    "modo",
     "probe.kind",
     "erro.categoria",
     "trace.origem",
@@ -87,14 +90,24 @@ pub const LOG: &[&str] = &[
     "erro.categoria",
     "retry.target",
     "addr",
-    "erro",
     "modo",
     "tuplas",
     "service.name",
+    "request.id",
+    "task.id",
+    "times",
+    "usuarios",
+    "registros",
+    "publicos",
+    "divergencia",
+    "crm",
+    "openfga",
 ];
 
 /// Atributos de métrica. Conjuntos pequenos e fixos; sem ID, usuário ou valor livre.
 pub const METRICA: &[&str] = &[
+    "uso.campo",
+    "uso.disponibilidade",
     "ops.category",
     "task.status",
     "llm.outcome",
@@ -113,7 +126,7 @@ pub const METRICA: &[&str] = &[
 
 /// Diz se uma chave pode sair pelo sinal indicado.
 pub fn permitida(sinal: Sinal, chave: &str) -> bool {
-    if AUTOMATICOS.contains(&chave) {
+    if sinal != Sinal::Metrica && AUTOMATICOS.contains(&chave) {
         return true;
     }
     match sinal {
