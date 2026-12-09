@@ -7,7 +7,7 @@
 use axum::extract::State;
 use axum::extract::rejection::JsonRejection;
 use axum::http::StatusCode;
-use axum::response::{IntoResponse, Response};
+use axum::response::{Html, IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use opentelemetry::trace::TraceContextExt;
@@ -30,6 +30,7 @@ pub struct Pedido {
 
 pub fn rotas(estado: Estado) -> Router {
     Router::new()
+        .route("/", get(|| async { Html(include_str!("interface.html")) }))
         .route("/ready", get(prontidao))
         .route("/tasks", post(criar_tarefa))
         .with_state(estado)

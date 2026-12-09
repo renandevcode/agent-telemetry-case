@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Consultar CRM</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #fff; color: #202020; font: 16px/1.6 system-ui, sans-serif; }
+    main { max-width: 760px; margin: 64px auto; padding: 0 24px; }
+    h1 { margin: 0 0 32px; font-size: 26px; font-weight: 600; }
+    label { display: block; margin: 24px 0 8px; font-weight: 500; }
+    input, textarea { width: 100%; padding: 12px; border: 1px solid #ccc; border-radius: 4px; color: inherit; background: #fff; font: inherit; }
+    textarea { min-height: 112px; resize: vertical; }
+    input:focus, textarea:focus { outline: 2px solid #555; outline-offset: 2px; }
+    button { margin-top: 16px; padding: 10px 24px; border: 1px solid #222; border-radius: 4px; background: #222; color: #fff; font: inherit; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: wait; }
+    .aviso { margin: 12px 0 0; color: #666; font-size: 13px; }
+    h2 { margin: 40px 0 12px; font-size: 18px; font-weight: 600; }
+    #resposta { min-height: 80px; white-space: pre-wrap; overflow-wrap: anywhere; }
+    #resposta.erro { color: #a12222; }
+    @media (max-width: 600px) { main { margin: 32px auto; } }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Consultar CRM</h1>
+    <form id="consulta">
+      <label for="usuario">UUID do usuário</label>
+      <input id="usuario" name="user_id" type="text" required autocomplete="off" spellcheck="false"
+        pattern="[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+        title="Informe um UUID no formato 00000000-0000-0000-0000-000000000000">
+      <label for="pergunta">Pergunta</label>
+      <textarea id="pergunta" name="question" required></textarea>
+      <button id="enviar" type="submit">Enviar</button>
+      <p class="aviso">Cada envio consulta o modelo pago.</p>
+    </form>
+    <h2>Resposta</h2>
+    <div id="resposta" role="status" aria-live="polite">Faça uma pergunta para começar.</div>
+  </main>
+  <script>
+    const formulario = document.getElementById('consulta');
+    const usuario = document.getElementById('usuario');
+    const pergunta = document.getElementById('pergunta');
+    const enviar = document.getElementById('enviar');
+    const resposta = document.getElementById('resposta');
+    let enviando = false;
+
+    usuario.addEventListener('change', () => { usuario.value = usuario.value.trim(); });
+
+    formulario.addEventListener('submit', async (evento) => {
+      evento.preventDefault();
+      if (enviando) return;
+      const texto = pergunta.value.trim();
+      if (!texto) {
+        pergunta.focus();
+        return;
+      }
+      const pedido = { user_id: usuario.value.trim(), question: texto };
+      const requestId = crypto.randomUUID();
+      const controle = new AbortController();
+      const prazo = setTimeout(() => controle.abort(), 150000);
+      enviando = true;
+      enviar.disabled = true;
+      usuario.disabled = true;
+      pergunta.disabled = true;
+      enviar.textContent = 'Consultando…';
+      resposta.classList.remove('erro');
+      resposta.textContent = 'Aguardando resposta…';
+
+      try {
+        const http = await fetch('/tasks', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-request-id': requestId },
+          body: JSON.stringify(pedido),
+          signal: controle.signal,
+        });
+        const dados = await http.json();
+        // Texto do modelo nunca é interpretado como HTML.
+        if (http.ok && dados.status === 'ok' && typeof dados.resposta === 'string') {
+          resposta.textContent = dados.resposta;
+        } else {
+          resposta.classList.add('erro');
+          resposta.textContent = dados.error?.message || 'Não foi possível concluir a consulta.';
+          if (dados.resultado_servidor_confirmado === false) {
+            resposta.textContent += '\nO pedido pode ter sido executado. Referência: ' + requestId;
+          }
+        }
+      } catch {
+        resposta.classList.add('erro');
+        resposta.textContent = 'Não foi possível obter a resposta. O pedido pode continuar no servidor. Não houve reenvio automático.\nReferência: ' + requestId;
+      } finally {
+        clearTimeout(prazo);
+        enviando = false;
+        enviar.disabled = false;
+        usuario.disabled = false;
+        pergunta.disabled = false;
+        enviar.textContent = 'Enviar';
+      }
+    });
+  </script>
+</body>
+</html>
