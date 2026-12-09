@@ -200,12 +200,21 @@ async fn consulta(g: &Grafana, expr: &str, inicio: i64, fim: i64) -> Result<Vec<
             )
             .await?;
         if let Some(pares) = dados["data"]["result"][0]["values"].as_array() {
-            pontos.extend(pares.iter().filter_map(|p| p[0].as_f64()));
+            pontos.extend(pares.iter().filter_map(instante_verdadeiro));
         }
         // O próximo bloco começa no passo seguinte: sem pontos repetidos nem buracos.
         ini = fim_bloco + 60;
     }
     Ok(pontos)
+}
+
+// Comparações PromQL com `bool` retornam também pontos com valor zero.
+// Eles significam condição falsa e não podem formar uma janela de disparo.
+fn instante_verdadeiro(ponto: &Value) -> Option<f64> {
+    let valor = ponto[1].as_str()?.parse::<f64>().ok()?;
+    (valor.is_finite() && valor > 0.0)
+        .then(|| ponto[0].as_f64())
+        .flatten()
 }
 
 async fn validar(g: &Grafana, raiz: &Path, saida: &Path) -> Result<(), String> {
@@ -468,5 +477,19 @@ async fn main() {
             eprintln!("alertas: {erro}");
             std::process::exit(2);
         }
+    }
+}
+
+#[cfg(test)]
+mod testes_consulta {
+    use super::*;
+
+    #[test]
+    fn pontos_falsos_e_indisponiveis_nao_viram_disparos() {
+        assert_eq!(instante_verdadeiro(&json!([120, "1"])), Some(120.0));
+        for valor in ["0", "NaN", "+Inf", "-Inf", "invalido"] {
+            assert_eq!(instante_verdadeiro(&json!([120, valor])), None);
+        }
+        assert_eq!(instante_verdadeiro(&json!([120])), None);
     }
 }

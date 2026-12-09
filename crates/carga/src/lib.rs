@@ -1,8 +1,63 @@
 // Funções puras compartilhadas pelos dois binários (driver de carga e ferramenta de alertas).
 // Nada aqui faz rede nem lê arquivos: isso fica nos binários, e estas funções são testadas em isolamento.
 
-use sha2::{Digest, Sha256};
+use serde_json::{Value, json};
 use std::path::PathBuf;
+
+/// Cobertura por tarefa, inclusive para JSONL antigo sem os campos novos.
+/// Soma conhecida é parcial; total só existe quando todas as tarefas têm o dado.
+pub fn resumir_uso(registros: &[Value]) -> Value {
+    let mut resumo = serde_json::Map::new();
+    for campo in [
+        "tokens_entrada",
+        "tokens_saida",
+        "tokens_cache",
+        "tokens_raciocinio",
+        "tokens_totais",
+        "custo",
+    ] {
+        let mut conhecidos = 0usize;
+        let mut soma_tokens = Some(0u64);
+        let mut soma_custo = 0.0f64;
+        for registro in registros {
+            let uso = &registro["uso"];
+            if campo == "custo" {
+                if let Some(valor) = uso[campo].as_f64().filter(|v| v.is_finite() && *v >= 0.0) {
+                    conhecidos += 1;
+                    soma_custo += valor;
+                }
+            } else {
+                let valor = if campo == "tokens_totais" {
+                    uso["tokens_entrada"]
+                        .as_u64()
+                        .zip(uso["tokens_saida"].as_u64())
+                        .and_then(|(entrada, saida)| entrada.checked_add(saida))
+                } else {
+                    uso[campo].as_u64()
+                };
+                if let Some(valor) = valor {
+                    conhecidos += 1;
+                    soma_tokens = soma_tokens.and_then(|soma| soma.checked_add(valor));
+                }
+            }
+        }
+        let soma = if conhecidos == 0 {
+            Value::Null
+        } else if campo == "custo" {
+            json!(soma_custo)
+        } else {
+            json!(soma_tokens)
+        };
+        resumo.insert(campo.into(), json!({
+            "tarefas_com_dado": conhecidos,
+            "tarefas_sem_dado": registros.len() - conhecidos,
+            "cobertura": if registros.is_empty() { None } else { Some(conhecidos as f64 / registros.len() as f64) },
+            "soma_conhecida": soma,
+            "total_completo": if conhecidos == registros.len() { soma } else { Value::Null },
+        }));
+    }
+    Value::Object(resumo)
+}
 
 /// E-mail sintético e equipe da tarefa de índice `ordem`.
 /// Regra fixa da E6: 5 equipes e 10 posições, então a tarefa `k` cai sempre no mesmo usuário.
@@ -13,13 +68,6 @@ pub fn email_da_tarefa(ordem: u64) -> (String, u64) {
         format!("usuario.t{equipe:02}.u{posicao:02}@example.invalid"),
         equipe,
     )
-}
-
-/// Os 12 primeiros hexadecimais do SHA-256 do e-mail. É o `usuario_hash` que os arquivos de
-/// evidência já gravam; mudar esta função quebra a comparação com as medidas anteriores.
-pub fn hash_usuario(email: &str) -> String {
-    let digest = Sha256::digest(email.as_bytes());
-    digest.iter().take(6).map(|b| format!("{b:02x}")).collect()
 }
 
 /// Carimbo UTC no formato ISO 8601 usado pelas evidências, por exemplo `2026-11-30T16:32:05.407+00:00`.
@@ -108,16 +156,6 @@ mod testes {
         );
         // Ordem 50: a posição volta para 1 depois de 10 posições.
         assert_eq!(email_da_tarefa(50).0, "usuario.t01.u01@example.invalid");
-    }
-
-    #[test]
-    fn hash_tem_doze_hexadecimais_e_e_estavel() {
-        let h = hash_usuario("usuario.t01.u01@example.invalid");
-        assert_eq!(h.len(), 12);
-        assert!(h.chars().all(|c| c.is_ascii_hexdigit()));
-        assert_eq!(h, hash_usuario("usuario.t01.u01@example.invalid"));
-        // Valor de referência calculado com `sha256sum` sobre a mesma string.
-        assert_eq!(hash_usuario(""), "e3b0c44298fc");
     }
 
     #[test]
