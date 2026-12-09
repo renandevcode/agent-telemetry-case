@@ -33,20 +33,49 @@ def spans(trace):
                 yield {
                     "nome": s["name"],
                     "ms": (fim - inicio) / 1e6,
+                    "inicio_ns": inicio,
+                    "fim_ns": fim,
                     "id": base64.b64decode(s["spanId"]).hex(),
                     "pai": base64.b64decode(s.get("parentSpanId", "")).hex() if s.get("parentSpanId") else "",
                     "status": s.get("status", {}).get("code", "UNSET"),
                 }
 
 
+def uniao_ns(intervalos):
+    """Duração da união, sem contar duas vezes intervalos simultâneos ou aninhados."""
+    total = 0
+    fim_anterior = None
+    for inicio, fim in sorted(intervalos):
+        if fim < inicio:
+            raise ValueError("span termina antes de começar")
+        total += max(0, fim - max(inicio, fim_anterior if fim_anterior is not None else inicio))
+        fim_anterior = max(fim, fim_anterior if fim_anterior is not None else fim)
+    return total
+
+
 def etapas(trace):
     lista = list(spans(trace))
     soma = lambda nome: sum(s["ms"] for s in lista if s["nome"] == nome)
     conta = lambda nome: sum(1 for s in lista if s["nome"] == nome)
-    total = soma("agent.task")
-    llm = soma("llm.call")
-    busca = soma("tool.search_records")
-    retry = soma("retry.wait")
+    raizes = [s for s in lista if s["nome"] == "agent.task"]
+    if not raizes:
+        return {"sem_trace": True, "motivo": "agent.task ausente"}
+    if len(raizes) != 1:
+        raise ValueError("esperado um agent.task por trace")
+    raiz = raizes[0]
+
+    def intervalos(nome):
+        # O tempo de parede pertence ao intervalo da tarefa, mesmo se um span
+        # remoto terminar depois dele. Tempos de trabalho abaixo continuam somas.
+        return [(max(raiz["inicio_ns"], s["inicio_ns"]), min(raiz["fim_ns"], s["fim_ns"]))
+                for s in lista if s["nome"] == nome
+                and s["fim_ns"] > raiz["inicio_ns"] and s["inicio_ns"] < raiz["fim_ns"]]
+
+    il, ib, ir = intervalos("llm.call"), intervalos("tool.search_records"), intervalos("retry.wait")
+    llm, busca, retry = uniao_ns(il) / 1e6, uniao_ns(ib) / 1e6, uniao_ns(ir) / 1e6
+    ocupado = uniao_ns(il + ib + ir) / 1e6
+    llm_busca = uniao_ns(il + ib) / 1e6
+    total = raiz["ms"]
     return {
         "total_ms": round(total, 3),
         "llm_ms": round(llm, 3),
@@ -61,7 +90,11 @@ def etapas(trace):
         "db_ms": round(soma("db.acquire") + soma("db.query"), 3),
         "retry_wait_ms": round(retry, 3),
         "retry_wait_n": conta("retry.wait"),
-        "resto_ms": round(total - llm - busca - retry, 3),
+        "llm_fora_busca_ms": round(llm_busca - busca, 3),
+        "retry_fora_etapas_ms": round(ocupado - llm_busca, 3),
+        "sobreposicao_llm_busca_ms": round(llm + busca - llm_busca, 3),
+        "ocupado_ms": round(ocupado, 3),
+        "resto_ms": round(total - ocupado, 3),
         "spans_n": len(lista),
     }
 

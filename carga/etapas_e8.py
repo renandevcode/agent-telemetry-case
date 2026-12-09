@@ -6,7 +6,7 @@ Uso: python3 -I carga/etapas_e8.py <pasta-da-rodada> [--guardar-trace-ordem N ..
 Lê `tarefas.jsonl` da rodada e grava `etapas.jsonl` (uma linha por tarefa):
 - cada llm.call: duração, entrada, cache, saída, raciocínio, custo, outcome e finish_reason;
 - cada busca: retornados, nº de checks, tempo de autorização e de banco por operação;
-- assinatura de argumentos da ferramenta (chaves dos filtros e retornados, na ordem).
+- contagens retornados/examinados, na ordem; não comprovam filtros ou IDs iguais.
 Não grava texto de pergunta ou resposta. Para o trace bruto, só das ordens pedidas.
 Para antes de atingir o piso de memória (1,2 GB) e grava o que tem.
 """
@@ -51,6 +51,7 @@ def resumir(trace):
     spans.sort(key=lambda s: int(s["startTimeUnixNano"]))
     ms = lambda s: (int(s["endTimeUnixNano"]) - int(s["startTimeUnixNano"])) / 1e6
     checks, auth = 0, 0.0
+    checks_ms, db_chamadas_ms = [], {}
     for s in spans:
         at = atributos(s)
         nome = s["name"]
@@ -60,19 +61,22 @@ def resumir(trace):
                         "custo": at.get("llm.custo"), "outcome": at.get("llm.outcome"),
                         "finish_reason": at.get("llm.finish_reason")})
         elif nome == "busca.registros":
-            buscas.append({"retornados": int(at.get("busca.retornados", 0)), "examinados": int(at.get("busca.examinados", 0)),
-                           "negados": int(at.get("busca.negados", 0))})
+            buscas.append({k: int(at[f"busca.{k}"]) if f"busca.{k}" in at else None
+                           for k in ("retornados", "examinados", "negados")})
         elif nome == "tool.search_records":
             pass
         elif nome == "openfga.check":
             checks += 1
+            checks_ms.append(round(ms(s), 4))
         elif nome == "authorization.phase":
             auth += ms(s)
         elif nome in ("db.acquire", "db.query"):
             op = at.get("db.operacao", nome)
             db[op] = db.get(op, 0.0) + ms(s)
+            db_chamadas_ms.setdefault(op, []).append(round(ms(s), 4))
     return {"llm": llm, "buscas": buscas, "checks": checks, "autorizacao_ms": round(auth, 3),
-            "db_ms": {k: round(v, 3) for k, v in db.items()}}
+            "db_ms": {k: round(v, 3) for k, v in db.items()},
+            "checks_ms": checks_ms, "db_chamadas_ms": db_chamadas_ms}
 
 
 def main():

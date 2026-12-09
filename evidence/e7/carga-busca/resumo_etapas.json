@@ -2,6 +2,13 @@
  "c1": {
   "requisicoes": 200,
   "traces_ausentes": 0,
+  "traces_sem_span_pedido": 0,
+  "pedidos_medidos": 200,
+  "unidades": {
+   "pedido": "uma duração por requisição com span de pedido",
+   "check": "durações individuais de openfga.check (todas as requisições com trace)",
+   "banco": "média por chamada ponderada por contagem; percentis individuais indisponíveis no histórico sem amostras"
+  },
   "pedido_servidor_ms_p50": 168.82,
   "pedido_servidor_ms_p95": 967.63,
   "pedido_servidor_ms_max": 1339.41,
@@ -12,22 +19,59 @@
   "check_ms_p95": 3.5866,
   "check_ms_max": 70.6806,
   "autorizacao_fracao_do_pedido": 0.9744,
+  "db_chamadas": {
+   "acquire": 965,
+   "usuario_existe": 200,
+   "candidatos": 765
+  },
   "db_ms_medio_por_chamada": {
-   "acquire": 0.2165,
+   "acquire": 0.2353,
    "usuario_existe": 0.3162,
-   "candidatos": 3.6772
+   "candidatos": 2.0872
   },
   "db_ms_p95_por_chamada": {
+   "acquire": null,
+   "usuario_existe": null,
+   "candidatos": null
+  },
+  "db_chamadas_com_duracao_individual": {
+   "acquire": 0,
+   "usuario_existe": 0,
+   "candidatos": 0
+  },
+  "db_media_por_requisicao_ms_p95": {
    "acquire": 0.3697,
    "usuario_existe": 0.57,
    "candidatos": 18.344
   },
+  "db_soma_por_requisicao_ms_p50": {
+   "acquire": 0.586,
+   "usuario_existe": 0.2735,
+   "candidatos": 8.152
+  },
+  "db_soma_por_requisicao_ms_p95": {
+   "acquire": 2.345,
+   "usuario_existe": 0.57,
+   "candidatos": 18.344
+  },
   "latencia_cliente_p50_s": 0.1704,
-  "latencia_cliente_p95_s": 0.9694
+  "latencia_cliente_p95_s": 0.9694,
+  "metodos": {
+   "p50": "mediana convencional: média dos dois centrais quando n é par",
+   "p95": "posto mais próximo: valor ordenado na posição ceil(0.95*n)",
+   "vazio": "null; ausência não é zero"
+  }
  },
  "c5": {
   "requisicoes": 200,
   "traces_ausentes": 0,
+  "traces_sem_span_pedido": 0,
+  "pedidos_medidos": 200,
+  "unidades": {
+   "pedido": "uma duração por requisição com span de pedido",
+   "check": "durações individuais de openfga.check (todas as requisições com trace)",
+   "banco": "média por chamada ponderada por contagem; percentis individuais indisponíveis no histórico sem amostras"
+  },
   "pedido_servidor_ms_p50": 245.48,
   "pedido_servidor_ms_p95": 1260.0,
   "pedido_servidor_ms_max": 1328.29,
@@ -38,22 +82,59 @@
   "check_ms_p95": 4.8762,
   "check_ms_max": 51.0118,
   "autorizacao_fracao_do_pedido": 0.9711,
+  "db_chamadas": {
+   "acquire": 965,
+   "usuario_existe": 200,
+   "candidatos": 765
+  },
   "db_ms_medio_por_chamada": {
-   "acquire": 0.4701,
+   "acquire": 0.4421,
    "usuario_existe": 0.5546,
-   "candidatos": 5.7586
+   "candidatos": 3.1044
   },
   "db_ms_p95_por_chamada": {
+   "acquire": null,
+   "usuario_existe": null,
+   "candidatos": null
+  },
+  "db_chamadas_com_duracao_individual": {
+   "acquire": 0,
+   "usuario_existe": 0,
+   "candidatos": 0
+  },
+  "db_media_por_requisicao_ms_p95": {
    "acquire": 0.8843,
    "usuario_existe": 1.157,
    "candidatos": 31.515
   },
+  "db_soma_por_requisicao_ms_p50": {
+   "acquire": 1.29,
+   "usuario_existe": 0.4155,
+   "candidatos": 10.299
+  },
+  "db_soma_por_requisicao_ms_p95": {
+   "acquire": 4.199,
+   "usuario_existe": 1.157,
+   "candidatos": 31.515
+  },
   "latencia_cliente_p50_s": 0.2477,
-  "latencia_cliente_p95_s": 1.2626
+  "latencia_cliente_p95_s": 1.2626,
+  "metodos": {
+   "p50": "mediana convencional: média dos dois centrais quando n é par",
+   "p95": "posto mais próximo: valor ordenado na posição ceil(0.95*n)",
+   "vazio": "null; ausência não é zero"
+  }
  },
  "c10": {
   "requisicoes": 200,
   "traces_ausentes": 0,
+  "traces_sem_span_pedido": 0,
+  "pedidos_medidos": 200,
+  "unidades": {
+   "pedido": "uma duração por requisição com span de pedido",
+   "check": "durações individuais de openfga.check (todas as requisições com trace)",
+   "banco": "média por chamada ponderada por contagem; percentis individuais indisponíveis no histórico sem amostras"
+  },
   "pedido_servidor_ms_p50": 383.92,
   "pedido_servidor_ms_p95": 2047.67,
   "pedido_servidor_ms_max": 2245.49,
@@ -64,22 +145,59 @@
   "check_ms_p95": 9.0174,
   "check_ms_max": 54.9336,
   "autorizacao_fracao_do_pedido": 0.9759,
+  "db_chamadas": {
+   "acquire": 965,
+   "usuario_existe": 200,
+   "candidatos": 765
+  },
   "db_ms_medio_por_chamada": {
-   "acquire": 0.7815,
+   "acquire": 0.78,
    "usuario_existe": 0.9033,
-   "candidatos": 7.0686
+   "candidatos": 3.8912
   },
   "db_ms_p95_por_chamada": {
+   "acquire": null,
+   "usuario_existe": null,
+   "candidatos": null
+  },
+  "db_chamadas_com_duracao_individual": {
+   "acquire": 0,
+   "usuario_existe": 0,
+   "candidatos": 0
+  },
+  "db_media_por_requisicao_ms_p95": {
    "acquire": 1.5726,
    "usuario_existe": 2.616,
    "candidatos": 38.053
   },
+  "db_soma_por_requisicao_ms_p50": {
+   "acquire": 2.706,
+   "usuario_existe": 0.599,
+   "candidatos": 12.7975
+  },
+  "db_soma_por_requisicao_ms_p95": {
+   "acquire": 10.742,
+   "usuario_existe": 2.616,
+   "candidatos": 38.053
+  },
   "latencia_cliente_p50_s": 0.3885,
-  "latencia_cliente_p95_s": 2.0502
+  "latencia_cliente_p95_s": 2.0502,
+  "metodos": {
+   "p50": "mediana convencional: média dos dois centrais quando n é par",
+   "p95": "posto mais próximo: valor ordenado na posição ceil(0.95*n)",
+   "vazio": "null; ausência não é zero"
+  }
  },
  "c25": {
   "requisicoes": 200,
   "traces_ausentes": 0,
+  "traces_sem_span_pedido": 0,
+  "pedidos_medidos": 200,
+  "unidades": {
+   "pedido": "uma duração por requisição com span de pedido",
+   "check": "durações individuais de openfga.check (todas as requisições com trace)",
+   "banco": "média por chamada ponderada por contagem; percentis individuais indisponíveis no histórico sem amostras"
+  },
   "pedido_servidor_ms_p50": 944.77,
   "pedido_servidor_ms_p95": 4788.04,
   "pedido_servidor_ms_max": 5132.6,
@@ -90,22 +208,59 @@
   "check_ms_p95": 21.7447,
   "check_ms_max": 118.2922,
   "autorizacao_fracao_do_pedido": 0.9869,
+  "db_chamadas": {
+   "acquire": 965,
+   "usuario_existe": 200,
+   "candidatos": 765
+  },
   "db_ms_medio_por_chamada": {
-   "acquire": 1.2216,
+   "acquire": 1.1932,
    "usuario_existe": 0.9695,
-   "candidatos": 8.1612
+   "candidatos": 4.6338
   },
   "db_ms_p95_por_chamada": {
+   "acquire": null,
+   "usuario_existe": null,
+   "candidatos": null
+  },
+  "db_chamadas_com_duracao_individual": {
+   "acquire": 0,
+   "usuario_existe": 0,
+   "candidatos": 0
+  },
+  "db_media_por_requisicao_ms_p95": {
    "acquire": 2.985,
    "usuario_existe": 3.028,
    "candidatos": 44.385
   },
+  "db_soma_por_requisicao_ms_p50": {
+   "acquire": 4.6845,
+   "usuario_existe": 0.552,
+   "candidatos": 16.6445
+  },
+  "db_soma_por_requisicao_ms_p95": {
+   "acquire": 14.364,
+   "usuario_existe": 3.028,
+   "candidatos": 44.385
+  },
   "latencia_cliente_p50_s": 0.9479,
-  "latencia_cliente_p95_s": 4.7965
+  "latencia_cliente_p95_s": 4.7965,
+  "metodos": {
+   "p50": "mediana convencional: média dos dois centrais quando n é par",
+   "p95": "posto mais próximo: valor ordenado na posição ceil(0.95*n)",
+   "vazio": "null; ausência não é zero"
+  }
  },
  "c50": {
   "requisicoes": 200,
   "traces_ausentes": 0,
+  "traces_sem_span_pedido": 0,
+  "pedidos_medidos": 200,
+  "unidades": {
+   "pedido": "uma duração por requisição com span de pedido",
+   "check": "durações individuais de openfga.check (todas as requisições com trace)",
+   "banco": "média por chamada ponderada por contagem; percentis individuais indisponíveis no histórico sem amostras"
+  },
   "pedido_servidor_ms_p50": 1761.01,
   "pedido_servidor_ms_p95": 9358.04,
   "pedido_servidor_ms_max": 9669.09,
@@ -116,17 +271,47 @@
   "check_ms_p95": 43.165,
   "check_ms_max": 136.946,
   "autorizacao_fracao_do_pedido": 0.9896,
+  "db_chamadas": {
+   "acquire": 965,
+   "usuario_existe": 200,
+   "candidatos": 765
+  },
   "db_ms_medio_por_chamada": {
-   "acquire": 3.3594,
+   "acquire": 2.8882,
    "usuario_existe": 1.2141,
-   "candidatos": 9.7699
+   "candidatos": 5.3512
   },
   "db_ms_p95_por_chamada": {
+   "acquire": null,
+   "usuario_existe": null,
+   "candidatos": null
+  },
+  "db_chamadas_com_duracao_individual": {
+   "acquire": 0,
+   "usuario_existe": 0,
+   "candidatos": 0
+  },
+  "db_media_por_requisicao_ms_p95": {
    "acquire": 14.8557,
    "usuario_existe": 4.172,
    "candidatos": 53.059
   },
+  "db_soma_por_requisicao_ms_p50": {
+   "acquire": 7.9525,
+   "usuario_existe": 0.6085,
+   "candidatos": 17.2505
+  },
+  "db_soma_por_requisicao_ms_p95": {
+   "acquire": 56.532,
+   "usuario_existe": 4.172,
+   "candidatos": 55.478
+  },
   "latencia_cliente_p50_s": 1.7768,
-  "latencia_cliente_p95_s": 9.3664
+  "latencia_cliente_p95_s": 9.3664,
+  "metodos": {
+   "p50": "mediana convencional: média dos dois centrais quando n é par",
+   "p95": "posto mais próximo: valor ordenado na posição ceil(0.95*n)",
+   "vazio": "null; ausência não é zero"
+  }
  }
 }

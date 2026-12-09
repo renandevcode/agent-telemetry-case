@@ -1,7 +1,16 @@
 {
  "c1": {
+  "metodos": {
+   "p50": "mediana convencional: média dos dois centrais quando n é par",
+   "p95": "posto mais próximo: valor ordenado na posição ceil(0.95*n)",
+   "vazio": "null; ausência não é zero"
+  },
+  "unidades": "latência por requisição HTTP 200 sem erro; média por check calculada de soma/contagem Prometheus; falhas fora dos quantis",
+  "latencia_amostras": 200,
+  "excluidas_latencia": 0,
   "nivel": 1,
   "requisicoes": 200,
+  "requisicoes_informadas_resumo": 200,
   "ok": 200,
   "erros": {},
   "duracao_s": 241.823,
@@ -50,8 +59,17 @@
   }
  },
  "c5": {
+  "metodos": {
+   "p50": "mediana convencional: média dos dois centrais quando n é par",
+   "p95": "posto mais próximo: valor ordenado na posição ceil(0.95*n)",
+   "vazio": "null; ausência não é zero"
+  },
+  "unidades": "latência por requisição HTTP 200 sem erro; média por check calculada de soma/contagem Prometheus; falhas fora dos quantis",
+  "latencia_amostras": 200,
+  "excluidas_latencia": 0,
   "nivel": 5,
   "requisicoes": 200,
+  "requisicoes_informadas_resumo": 200,
   "ok": 200,
   "erros": {},
   "duracao_s": 112.706,
@@ -100,8 +118,17 @@
   }
  },
  "c10": {
+  "metodos": {
+   "p50": "mediana convencional: média dos dois centrais quando n é par",
+   "p95": "posto mais próximo: valor ordenado na posição ceil(0.95*n)",
+   "vazio": "null; ausência não é zero"
+  },
+  "unidades": "latência por requisição HTTP 200 sem erro; média por check calculada de soma/contagem Prometheus; falhas fora dos quantis",
+  "latencia_amostras": 200,
+  "excluidas_latencia": 0,
   "nivel": 10,
   "requisicoes": 200,
+  "requisicoes_informadas_resumo": 200,
   "ok": 200,
   "erros": {},
   "duracao_s": 110.033,
@@ -150,8 +177,17 @@
   }
  },
  "c25": {
+  "metodos": {
+   "p50": "mediana convencional: média dos dois centrais quando n é par",
+   "p95": "posto mais próximo: valor ordenado na posição ceil(0.95*n)",
+   "vazio": "null; ausência não é zero"
+  },
+  "unidades": "latência por requisição HTTP 200 sem erro; média por check calculada de soma/contagem Prometheus; falhas fora dos quantis",
+  "latencia_amostras": 200,
+  "excluidas_latencia": 0,
   "nivel": 25,
   "requisicoes": 200,
+  "requisicoes_informadas_resumo": 200,
   "ok": 200,
   "erros": {},
   "duracao_s": 106.461,
@@ -200,8 +236,17 @@
   }
  },
  "c50": {
+  "metodos": {
+   "p50": "mediana convencional: média dos dois centrais quando n é par",
+   "p95": "posto mais próximo: valor ordenado na posição ceil(0.95*n)",
+   "vazio": "null; ausência não é zero"
+  },
+  "unidades": "latência por requisição HTTP 200 sem erro; média por check calculada de soma/contagem Prometheus; falhas fora dos quantis",
+  "latencia_amostras": 200,
+  "excluidas_latencia": 0,
   "nivel": 50,
   "requisicoes": 200,
+  "requisicoes_informadas_resumo": 200,
   "ok": 200,
   "erros": {},
   "duracao_s": 106.218,
@@ -244,7 +289,7 @@
    },
    "case-atlas-postgres-1": {
     "cpu_max_pct": 178.64,
-    "mem_max": "98.5MiB",
+    "mem_max": "98.54MiB",
     "amostras": 53
    }
   }

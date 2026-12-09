@@ -8,7 +8,9 @@ Só usa atributos gravados nos traces e campos de tarefas.jsonl. Nada é estimad
 import base64
 import datetime
 import json
+import math
 import pathlib
+import runpy
 import statistics
 
 RAIZ = pathlib.Path(__file__).resolve().parent.parent
@@ -28,12 +30,15 @@ def pico_concorrencia(intervalos, margem=0.005):
     return maximo
 
 
-def pct(v, q):
-    v = sorted(v)
+def pct(valores, q):
+    """p50 = mediana convencional; demais quantis = posto mais próximo (ceil(q*n))."""
+    v = sorted(valores)
     if not v:
         return None
-    k = max(0, min(len(v) - 1, int(round(q * len(v) + 0.5)) - 1))
-    return v[k]
+    if q == .5:
+        return statistics.median(v)
+    return v[max(0, min(len(v) - 1, math.ceil(q * len(v)) - 1))]
+
 
 
 def ranks(xs):
@@ -149,7 +154,7 @@ def analisar_rodada(rodada):
                 por_tarefa.setdefault(t["ordem"], {"buscas_tool": 0})["buscas_tool"] += 1
                 s["_auth_ms"] = sum(f["ms"] for f in filhos)
                 s["_checks"] = nchk
-        por_tarefa[t["ordem"]].update({"tipo": t["tipo"], "trace_id": t["trace_id"],
+        por_tarefa.setdefault(t["ordem"], {"buscas_tool": 0}).update({"tipo": t["tipo"], "trace_id": t["trace_id"],
                                        "inicio": datetime.datetime.fromisoformat(t["inicio_utc"]).timestamp(),
                                        "duracao_s": t["duracao_cliente_s"], "uso": t.get("uso"),
                                        "metricas": t.get("metricas"),
@@ -181,13 +186,30 @@ def analisar_rodada(rodada):
 
 def main():
     dados = {r: analisar_rodada(r) for r in RODADAS}
-    out = {}
+    tabela = runpy.run_path(str(RAIZ / "carga/tabela.py"))
+    out = {"metodos": tabela["METODOS"], "composicao_conjuntos": tabela["composicao_conjuntos"]()}
+    out["decomposicao_por_tarefa"] = {}
+    for r in RODADAS:
+        etapas = tabela["carregar_etapas"](E6 / r)
+        validas = [e for e in etapas if not e.get("sem_trace")]
+        campos = ["total_ms", "llm_ms", "busca_ms", "llm_fora_busca_ms", "retry_wait_ms",
+                  "retry_fora_etapas_ms", "sobreposicao_llm_busca_ms", "resto_ms",
+                  "authorization_ms", "openfga_ms", "db_ms"]
+        out["decomposicao_por_tarefa"][r] = {
+            "tarefas": len(etapas), "sem_trace": len(etapas) - len(validas),
+            "aditivos": ["llm_fora_busca_ms", "busca_ms", "retry_fora_etapas_ms", "resto_ms"],
+            "nota": "tempo de parede por união de intervalos; autorização/checks/banco são somas internas por tarefa, não aditivas ao total",
+            "etapas_ms": {k: {"soma": round(sum(e[k] for e in validas), 3),
+                                "p50": pct([e[k] for e in validas], .5),
+                                "p95": pct([e[k] for e in validas], .95)} for k in campos},
+        }
     for r, d in dados.items():
         tar = d["tarefas"]
         n = len(tar)
         dur = [t["duracao_cliente_s"] for t in tar]
         out[r] = {
-            "n": n, "duracao_run_s": round(d["duracao_run_s"], 2),
+            "n": n, "tarefas_por_status": {s: sum(t["status"] == s for t in tar) for s in sorted({t["status"] for t in tar})},
+            "unidade": "tarefa (todas, inclusive falhas)", "duracao_run_s": round(d["duracao_run_s"], 2),
             "vazao_tarefas_por_min": round(n / (d["duracao_run_s"] / 60), 2),
             "duracao_cliente_p50_s": round(statistics.median(dur), 3),
             "duracao_cliente_p95_s": round(pct(dur, .95), 3),
@@ -206,6 +228,7 @@ def main():
     for r, d in dados.items():
         ch = d["chamadas"]
         tok[r] = {
+            "unidade": "chamada LLM; chamadas_por_tarefa é contagem por tarefa",
             "chamadas_n": len(ch),
             "entrada_p50_p95_max": [pct([c["entrada"] for c in ch], .5), pct([c["entrada"] for c in ch], .95), max(c["entrada"] for c in ch)],
             "saida_p50_p95_max": [pct([c["saida"] for c in ch], .5), pct([c["saida"] for c in ch], .95), max(c["saida"] for c in ch)],
@@ -276,7 +299,7 @@ def main():
         l1 = (t1.get("metricas") or {}).get("chamadas_modelo"); l5 = (t5.get("metricas") or {}).get("chamadas_modelo")
         diffs.append({"ordem": t1["ordem"], "tipo": t1["tipo"], "cand_c1": c1, "cand_c5": c5,
                       "buscas_c1": b1, "buscas_c5": b5, "llm_c1": l1, "llm_c5": l5,
-                      "pergunta_igual_pelo_conjunto": True})
+                      "criterio": "mesma ordem no conjunto base; não comprova igualdade de filtros ou registros"})
     out["diferenca_c1_c5_por_item"] = diffs
     (RAIZ / "evidence/e7/analise.json").write_text(json.dumps(out, indent=1, ensure_ascii=False), encoding="utf-8")
     print(json.dumps({k: out[k] for k in ["base-c1", "base-c5", "concorrencia_pico_base-c1", "concorrencia_pico_base-c5"]}, indent=1, ensure_ascii=False))

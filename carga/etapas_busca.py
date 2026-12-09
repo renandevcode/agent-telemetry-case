@@ -10,6 +10,7 @@ operação de banco (`db.acquire`, `db.query` com `db.operacao`). Sem chamada de
 """
 import base64
 import json
+import math
 import pathlib
 import statistics
 import subprocess
@@ -63,9 +64,15 @@ def resumir(trace):
             "checks_ms": checks, "db": db}
 
 
-def pct(v, q):
-    v = sorted(v)
-    return v[max(0, min(len(v) - 1, int(round(q * len(v) + 0.5)) - 1))]
+def pct(valores, q):
+    """p50 = mediana convencional; demais quantis = posto mais próximo (ceil(q*n))."""
+    v = sorted(valores)
+    if not v:
+        return None
+    if q == .5:
+        return statistics.median(v)
+    return v[max(0, min(len(v) - 1, math.ceil(q * len(v)) - 1))]
+
 
 
 MEMORIA_MINIMA_MB = 1200  # abaixo disso, para, salva o que tem e sai (não deixa o sistema matar o processo)
@@ -100,6 +107,7 @@ def processar_nivel(pasta):
                                       "authorization_ms": round(r["authorization_ms"], 3), "checks_n": r["checks_n"],
                                       "checks_ms": [round(c, 4) for c in r["checks_ms"]],
                                       "db_contagem": {k2: len(v) for k2, v in r["db"].items()},
+                                      "db_chamadas_ms": {k2: [round(ms, 4) for ms in v] for k2, v in r["db"].items()},
                                       "db_ms": {k2: round(sum(v), 3) for k2, v in r["db"].items()}}, ensure_ascii=False) + "\n")
             arq.flush()
             feitos += 1

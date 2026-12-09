@@ -1,4 +1,5 @@
 {
+ "metodo": "somas por chamada LLM; preços derivados por mínimos quadrados, não nova tabela de preços; assinatura descritiva de contagens e nomes de chaves",
  "base-c1": {
   "chamadas": 61,
   "entrada_nao_cacheada": 125527,
@@ -54,8 +55,9 @@
   "residuo_max_USD": 8.673617379884035e-19,
   "chamadas": 122
  },
- "pareamento_por_argumentos": {
-  "pares_iguais": [
+ "pareamento_por_contagens_e_chaves": {
+  "limite": "mesmas contagens retornados/examinados e nomes das chaves; não comprova valores de filtros, cursores ou IDs de registros iguais",
+  "pares_assinatura_igual": [
    0,
    1,
    2,
@@ -92,34 +94,38 @@
       "status"
      ],
      [
+      "contagens",
+      100,
+      366
+     ],
+     [
       "filtros",
       "status"
      ],
      [
-      "ret",
-      100
-     ],
-     [
-      "ret",
-      100
+      "contagens",
+      100,
+      379
      ]
     ],
     "c5": [
      [
-      "ret",
-      20
+      "filtros",
+      "status"
      ],
      [
-      "ret",
-      20
+      "contagens",
+      20,
+      95
      ],
      [
       "filtros",
       "status"
      ],
      [
-      "filtros",
-      "status"
+      "contagens",
+      20,
+      82
      ]
     ]
    }
