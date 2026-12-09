@@ -1,0 +1,38 @@
+{
+  "aprovados": 103,
+  "falhas": 0,
+  "ignorados": 25,
+  "comando": "cargo test --release --locked --offline --workspace",
+  "modelo_real_chamado": false,
+  "formato_e_diff_check": true,
+  "observacao": "primeira execução no sandbox bloqueou portas; execução fora do sandbox passou",
+  "docker_build": "não executado: permissão recusada",
+  "fechamento_entrega": {
+    "data_local": "2026-12-08",
+    "testes_locais_repetidos": {
+      "aprovados": 103,
+      "falhas": 0,
+      "ignorados": 25
+    },
+    "clippy_workspace_all_targets_release": true,
+    "rustfmt": true,
+    "shellcheck_scripts": true,
+    "compose_config": true,
+    "diff_check": true,
+    "readiness_agente_e_busca": true,
+    "seed_verify": {
+      "usuarios_verificados": 50,
+      "divergencias_crm_vs_regra": 0,
+      "divergencias_openfga_vs_crm": 0,
+      "usuario_inexistente_rejeitado": true
+    },
+    "links_readme_quebrados": 0,
+    "arquivos_evidencia_conferidos_para_segredos_locais": 21,
+    "arquivos_com_segredos_locais": 0,
+    "main_remota": "bbbf83b29d4849708d34f9ccb626e1ebf7cb96e8",
+    "main_tem_mesma_arvore_do_head_local": true,
+    "instalacao_do_zero_repetida": false,
+    "integracao_docker_repetida_nesta_revisao": false,
+    "novas_chamadas_pagas_nesta_revisao": 0
+  }
+}

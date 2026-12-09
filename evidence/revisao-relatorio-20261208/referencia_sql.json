@@ -1,0 +1,86 @@
+[
+  {
+    "ordem_base": 6,
+    "tipo": "ampla",
+    "equipe": 2,
+    "usuario_posicao": 2,
+    "total_permitido": 454
+  },
+  {
+    "ordem_base": 7,
+    "tipo": "ampla",
+    "equipe": 3,
+    "usuario_posicao": 2,
+    "total_permitido": 440
+  },
+  {
+    "ordem_base": 8,
+    "tipo": "ampla",
+    "equipe": 4,
+    "usuario_posicao": 2,
+    "total_permitido": 471
+  },
+  {
+    "ordem_base": 9,
+    "tipo": "ampla",
+    "equipe": 5,
+    "usuario_posicao": 2,
+    "total_permitido": 442
+  },
+  {
+    "ordem_base": 13,
+    "tipo": "sem_resultado",
+    "equipe": 4,
+    "usuario_posicao": 3,
+    "total_permitido": 0
+  },
+  {
+    "ordem_base": 14,
+    "tipo": "sem_resultado",
+    "equipe": 5,
+    "usuario_posicao": 3,
+    "total_permitido": 0
+  },
+  {
+    "ordem_base": 15,
+    "tipo": "sem_resultado",
+    "equipe": 1,
+    "usuario_posicao": 4,
+    "total_permitido": 0
+  },
+  {
+    "ordem_base": 16,
+    "tipo": "sem_resultado",
+    "equipe": 2,
+    "usuario_posicao": 4,
+    "total_permitido": 0
+  },
+  {
+    "ordem_base": 18,
+    "tipo": "multipagina",
+    "equipe": 4,
+    "usuario_posicao": 4,
+    "total_permitido": 469
+  },
+  {
+    "ordem_base": 19,
+    "tipo": "multipagina",
+    "equipe": 5,
+    "usuario_posicao": 4,
+    "total_permitido": 493
+  },
+  {
+    "ordem_base": 20,
+    "tipo": "multipagina",
+    "equipe": 1,
+    "usuario_posicao": 5,
+    "total_permitido": 1400
+  },
+  {
+    "ordem_base": 21,
+    "tipo": "multipagina",
+    "equipe": 2,
+    "usuario_posicao": 5,
+    "total_permitido": 468
+  }
+]

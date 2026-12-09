@@ -1,0 +1,22 @@
+{
+  "run_id": "2e0ced07-f123-44a8-8a13-93fb6ff5fc6d",
+  "tarefas_previstas": 3,
+  "tarefas_executadas": 3,
+  "por_status": {
+    "ok": 3
+  },
+  "soma_custo_conhecido_usd": 0.00125094,
+  "interrupcao": null,
+  "credito_antes": {
+    "usage": 0.45621261,
+    "limit": 3,
+    "limit_remaining": 2.54378739
+  },
+  "credito_depois": {
+    "usage": 0.45621261,
+    "limit": 3,
+    "limit_remaining": 2.54378739
+  },
+  "respostas_textuais_salvas": false,
+  "fim_utc": "2026-12-09T02:13:09.844152+00:00"
+}

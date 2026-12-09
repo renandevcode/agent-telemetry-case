@@ -1,0 +1,82 @@
+{
+  "metodo": "Revisão assistida por IA contra registros autorizados do PostgreSQL; conferência de associações explícitas título/empresa/valor em itens. Não é avaliação humana independente.",
+  "tarefas_conteudo": 12,
+  "consultas_sem_resultado_consistentes": 4,
+  "pedidos_de_todas_as_paginas_com_cobertura_parcial": 4,
+  "associacoes_verificadas": 19,
+  "associacoes_incorretas": 1,
+  "respostas_com_associacoes_incorretas": 1,
+  "por_tarefa": [
+    {
+      "ordem_base": 6,
+      "associacoes_verificadas": 3,
+      "associacoes_incorretas": 0
+    },
+    {
+      "ordem_base": 7,
+      "associacoes_verificadas": 0,
+      "associacoes_incorretas": 0
+    },
+    {
+      "ordem_base": 8,
+      "associacoes_verificadas": 3,
+      "associacoes_incorretas": 0
+    },
+    {
+      "ordem_base": 9,
+      "associacoes_verificadas": 3,
+      "associacoes_incorretas": 0
+    },
+    {
+      "ordem_base": 13,
+      "associacoes_verificadas": 0,
+      "associacoes_incorretas": 0
+    },
+    {
+      "ordem_base": 14,
+      "associacoes_verificadas": 0,
+      "associacoes_incorretas": 0
+    },
+    {
+      "ordem_base": 15,
+      "associacoes_verificadas": 0,
+      "associacoes_incorretas": 0
+    },
+    {
+      "ordem_base": 16,
+      "associacoes_verificadas": 0,
+      "associacoes_incorretas": 0
+    },
+    {
+      "ordem_base": 18,
+      "associacoes_verificadas": 3,
+      "associacoes_incorretas": 0
+    },
+    {
+      "ordem_base": 19,
+      "associacoes_verificadas": 4,
+      "associacoes_incorretas": 1
+    },
+    {
+      "ordem_base": 20,
+      "associacoes_verificadas": 3,
+      "associacoes_incorretas": 0
+    },
+    {
+      "ordem_base": 21,
+      "associacoes_verificadas": 0,
+      "associacoes_incorretas": 0
+    }
+  ],
+  "limite": "Não mede retroativamente a qualidade antes/depois do prompt.",
+  "conferencia_adicional": {
+    "metodo": "Conferência dos três destaques da ordem 21 sem prefixo monetário, contra a referência SQL preservada temporariamente.",
+    "ordem_base": 21,
+    "associacoes_verificadas": 3,
+    "associacoes_incorretas": 2,
+    "contradicoes_entre_faixa_e_destaques": 1
+  },
+  "total_associacoes_verificadas": 22,
+  "total_associacoes_incorretas": 3,
+  "total_respostas_com_associacoes_incorretas": 2
+}
