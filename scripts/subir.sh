@@ -3,17 +3,20 @@
 # Pode ser rodado de novo: o seed reaproveita a store e o modelo do OpenFGA (ver crates/seed).
 #
 # Uso: scripts/subir.sh
-# Pré-requisito: .env preenchido (ver .env.example). O script nunca imprime valores de segredo.
+# Prepara o .env automaticamente. O script nunca imprime valores de segredo.
 set -euo pipefail
 SECONDS=0
 
 # Vai para a raiz do repositório, para o compose achar o compose.yaml e o .env.
 cd "$(dirname "$0")/.."
 
-if [ ! -f .env ]; then
-    echo "Falta o arquivo .env. Rode: cp .env.example .env, e preencha os valores (README, seção Instalação)." >&2
-    exit 1
-fi
+for comando in curl docker; do
+    if ! command -v "$comando" >/dev/null; then
+        echo "Falta instalar $comando (veja o README)." >&2
+        exit 1
+    fi
+done
+bash scripts/configurar.sh
 
 # Lê o valor de uma variável do .env sem executar o arquivo.
 valor_do_env() {
