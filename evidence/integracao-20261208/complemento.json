@@ -1,0 +1,95 @@
+{
+  "data_utc": "2026-12-09T01:22:28.738001+00:00",
+  "branch": "e10",
+  "head": "6b9a2b3eb65a771fe386b92710affdd3c0731585",
+  "alteracoes_locais": true,
+  "modelo_real_chamado": false,
+  "testes_workspace": {
+    "aprovados": 103,
+    "falhas": 0,
+    "ignorados": 25
+  },
+  "testes_integrados": {
+    "aprovados": 23,
+    "falhas": 0,
+    "ignorados": 0
+  },
+  "otlp_repetido_apos_correcao": {
+    "aprovados": 1,
+    "falhas": 0,
+    "ignorados": 0
+  },
+  "cli_postgres_real_http_simulado": {
+    "passou": true,
+    "sucessos_confirmados": 1,
+    "resultados_desconhecidos": 2,
+    "falhas_confirmadas": 0,
+    "sobrescrita_bloqueada": true,
+    "consumo_parcial_preservado": true
+  },
+  "promtool_cenarios_aprovados": 14,
+  "seed_verify": {
+    "usuarios": 50,
+    "divergencias": 0,
+    "migracoes_confirmadas": [
+      1,
+      2
+    ]
+  },
+  "checks": {
+    "clippy_workspace_all_targets": true,
+    "fmt": true,
+    "shellcheck": true,
+    "bash": true,
+    "compose": true,
+    "diff_check": true,
+    "regras_grafana_iguais": 3
+  },
+  "persistencia": {
+    "falha_inicial": {
+      "trace_id": "348651e26da509ce7c7157cd0c051ed6",
+      "http_apos_recriar": 404,
+      "causa_confirmada": "live-store/WAL em /var/tempo fora de /data",
+      "trace_recuperado": false
+    },
+    "migracao": {
+      "arquivos": 288,
+      "conteudo_identico_sha256": true,
+      "origem": "/var/tempo",
+      "volume": "case-atlas_tempodata"
+    },
+    "prova_apos_correcao": {
+      "trace_id": "6868c5c4db0c01aa191f2655e4303a24",
+      "instante_epoch": 1796779213.023762,
+      "antes": {
+        "trace_distribuido": true,
+        "conclusoes_ok_no_instante": 1.0,
+        "logs_controle_no_intervalo": 2
+      },
+      "depois": {
+        "trace_distribuido": true,
+        "conclusoes_ok_no_instante": 1.0,
+        "logs_controle_no_intervalo": 2
+      }
+    },
+    "tipo_teste": "recriacao_forcada_controlada; nao simula queda de energia"
+  },
+  "imagem_runtime": "sha256:455b38b63c4e0536daf2370ca4f40f202f91bf06c8db4880ae23adfc423119c3",
+  "imagem_testes": "sha256:2dec0c68e3e8a0e4d06875e16f299e167de97ec5f1c4a2efd609cc0f5dde723d",
+  "silencio_notificacoes_fim_utc": "2026-12-09T03:05:16.151036+00:00",
+  "instalacao_isolada_nova_versao_nao_executada": true,
+  "sha256": {
+    "compose.yaml": "f5ad28083e7ec41b16a76a66fb100ff2690f7445ea96401505d750732ecbffbd",
+    "Dockerfile": "735d023faaf434d5649fbecdbb90938ce79deec07dd17b8c1883fc85c34bbb8c",
+    "crates/seed/migrations/0002_agent_task_runs.sql": "7bbe46abbdb5b4d24df11158018e6e8f33b3b5e7ce8377bc713d9e29d7a21a30",
+    "crates/agent/src/registro.rs": "e039ebcc5d4a2a419ea45f7eee7d279ea714729b2f65875042a5ccbc3d460ff5",
+    "crates/agent/src/http.rs": "5df9fda39f3417de51d1c45865915c73f50a872d68c6d24c7d48c49cacd67bdb",
+    "crates/agent/src/metricas.rs": "62ff87a62babdf85eb0ce31b2923f4c9e601d72bae78ddee21d6991aa7872745",
+    "crates/agent/src/trace_real.rs": "617049cbf549b407531004aeaebcc04cb481564adbd9c8ed424cab5d6266e5b3",
+    "crates/carga/src/bin/carga.rs": "166d48709cde5aaa1c84983ff97f94b89d9fb510fdcb89628d57dbe2cf201347",
+    "crates/carga/src/lib.rs": "12a0bf4f7696cef8ed2aa50b329e2b76d2ee04189ed7a67f95d21f09e1e9f235",
+    "scripts/persistir_lgtm.sh": "d40ef826e170bc98f53e2a096a31f05bc79231cbeda177c5d659afa2c2599981",
+    "infra/lgtm/alertas-atlas.yaml": "99fec5541ee7d30aa664d96e9911019b8ff3c6ab159d3ebefe9909dfcf119015",
+    "evidence/e8/analise.json": "3a9204c1aa6c42e7bf298fa92a9606c0853246420f17141324dd467f39b48244"
+  }
+}

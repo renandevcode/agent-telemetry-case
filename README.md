@@ -47,12 +47,12 @@ Tempos medidos na instalação limpa de 02/12/2026 (máquina com 8 CPUs, disco d
 Os passos que o script executa, para quem quiser rodar à mão: `docker compose pull --ignore-buildable`;
 `docker compose build`; `docker compose up -d postgres openfga lgtm`; `docker compose --profile seed run --rm seed load`
 (copiar as linhas `OPENFGA_STORE_ID` e `OPENFGA_MODEL_ID` para o `.env`); `docker compose up -d --no-deps search-api agent`.
-Não use `docker compose up -d` sem `--no-deps` depois da instalação: ele pode recriar o `lgtm`, que não tem volume.
+Para atualizar apenas a aplicação, use `--no-deps`. O LGTM possui volumes; em instalações antigas, execute `scripts/persistir_lgtm.sh` antes de recriá-lo para preservar também `/var/tempo`.
 Os tempos abaixo são da instalação limpa com `build --no-cache`, que o script não usa.
 
 Tempo de instalação: cerca de 13 min medidos com as imagens base já baixadas, mais o tempo de rede dos pulls; a primeira tentativa levou 26 min com falha de rede. Log bruto em `evidence/e10/instalacao/tempos.log`.
 
-Se o volume do Postgres já existir com outra senha (por exemplo, de uma instalação anterior), o papel `openfga` não autentica. Rode `docker compose down -v` (apaga o volume deste projeto) e suba de novo.
+Se o volume do Postgres já existir com outra senha, recupere a configuração correspondente ao volume ou ajuste a credencial no banco preservando seus dados.
 
 ## Testes
 
@@ -64,10 +64,12 @@ docker compose --profile test run --rm tests                    # integração: 
 cargo clean                                                      # libera o disco depois dos testes
 ```
 
-Resultado medido na instalação limpa:
-- `cargo test --workspace`: 33, 9, 16, 7 e 5 testes passam, com 3, 12, 4 ignorados (os de integração e os com modelo real).
-- Integração (Compose): 2, 12 e 4 testes passam.
-- `fmt` e `clippy` passam, sem avisos.
+Validação integrada em 08/12/2026:
+
+- `cargo test --locked --offline --workspace`: 103 aprovados e 25 ignorados.
+- Integração Docker: 23 aprovados, com PostgreSQL, OpenFGA, busca e LGTM reais e modelo simulado.
+- Teste OTLP repetido após corrigir a persistência do Tempo; trace, métrica e logs preservados após recriação controlada do LGTM.
+- `fmt`, `clippy -D warnings`, ShellCheck e configuração do Compose passaram. Detalhes no WORKLOG.
 
 O teste de isolamento com o modelo real (`tests-real`) gasta crédito e não está nesta lista.
 
@@ -118,6 +120,29 @@ Limitação medida: o Grafana só aceita o webhook em `settings.endpointUrl`. Po
 `docs/slo.md`: quatro SLIs com alvos e a conta de cada um, três alertas com o limiar e o runbook, e a validação
 sobre o histórico.
 
+O agente exige a migração `0002_agent_task_runs.sql`, aplicada pelo `seed` na subida.
+Ele confirma a aceitação no PostgreSQL antes de chamar o modelo. Sem registro disponível,
+`/ready` e novas tarefas retornam 503. O registro guarda somente metadados técnicos e consumo.
+
+```bash
+docker compose exec agent agent --resumo-tarefas
+docker compose exec agent agent --consultar-tarefa UUID_DO_X_REQUEST_ID
+```
+
+O resumo consolida aceitações dos últimos 28 dias cujo prazo já venceu, inclusive falhas e
+resultados desconhecidos após interrupção. Exclui usuários rejeitados e distingue sucesso de
+sucesso em até 6 s, medidos da aceitação à conclusão persistida. Sem denominador, as frações
+são `null`. Não comprova correção da resposta nem recebimento pelo cliente. O `request_id`
+correlaciona execuções; repetir a requisição não deduplica nem impede nova cobrança.
+
+As métricas `atlas.tarefa.aceitas`, `atlas.tarefa.finalizadas`, `atlas.tarefa.em_andamento`
+e `atlas.tarefa.resultados_desconhecidos` ajudam no diagnóstico, mas podem perder incrementos
+numa queda antes da exportação. A coorte persistida é a referência para auditoria. O A1 usa
+términos confirmados e desconhecidos reconciliados na janela; A2 continua sendo p95 do executor
+entre sucessos. `atlas.llm.uso_cobertura` informa, por campo e resultado da tentativa, se o
+provedor informou consumo: zero informado e valor ausente são distintos. Registros operacionais
+finalizados são removidos após 35 dias; métricas têm retenção de 30 dias e traces e logs de 14 dias.
+
 ## Evidência
 
 - `evidence/e6`: linha de base (conjuntos `base`, `completude` e `piloto`).
@@ -141,15 +166,14 @@ sobre o histórico.
 
 ## Limitações conhecidas
 
-- Sem destino de notificação (contact point): os alertas aparecem no Grafana, mas nenhum aviso sai.
+- O ambiente validado possui contato Slack. As verificações locais usam silêncio temporário; configurar um contato não comprova entrega de notificação.
 - A busca não ordena por valor.
 - O agente não pagina sozinho: a próxima página depende de a pessoa pedi-la.
-- A completude usa um proxy (chamadas ao modelo que terminam por `length`), não a resposta final.
-- As métricas são exportadas a cada 60 s, e o histograma tem buckets grossos perto de 5 s.
+- A completude técnica usa respostas finais; não mede correção semântica nem qualidade no domínio.
+- As métricas são exportadas a cada 10 s; histogramas incluem 6 s, mas o p95 ainda é interpolado.
 - Não há rótulo de concorrência nas métricas: c=1 e c=5 se separam pelas janelas de cada rodada.
 - Os contadores incluem tráfego de teste.
-- O arquivo de alertas é montado no serviço `lgtm`. Um `docker compose up -d` sem `--no-deps` recria o `lgtm`,
-  que não tem volume: traces e métricas se perdem. Use `docker compose up -d --no-deps <serviço>` nos serviços da aplicação.
+- O LGTM usa volumes persistentes em `/data` e `/var/tempo` (live-store/WAL do Tempo 3). Persistência não substitui backup; a migração de uma instalação antiga é tratada por `scripts/persistir_lgtm.sh`.
 
 ## Chave do OpenRouter
 

@@ -1,0 +1,83 @@
+{
+  "lgtm": {
+    "arquivos": 1671,
+    "conteudo_identico": true
+  },
+  "a3_calibracao": {
+    "fonte": "evidence/e8/*/etapas.jsonl",
+    "B1": {
+      "finais": 99,
+      "truncadas": 54
+    },
+    "A2": {
+      "finais": 100,
+      "truncadas": 2
+    },
+    "A3": {
+      "finais": 25,
+      "truncadas": 0
+    },
+    "limiar_fracao": 0.1,
+    "minimo_finais": 10,
+    "janela_minutos": 10,
+    "for_minutos": 5,
+    "limitacao": "Amostras curtas de experimento; não demonstram conformidade prolongada."
+  },
+  "instalacao_isolada": {
+    "exit_code": 0,
+    "duracao_s": 450.16,
+    "chave_real": false,
+    "modelo_chamado": false,
+    "condicoes": "Pasta e volumes novos; imagens base locais; cache Docker limpo antes; mesma máquina com outros serviços e testes concorrentes.",
+    "total_reportado_pelo_script_s": 450,
+    "usuarios_verificados": 50,
+    "divergencias_crm_vs_regra": 0,
+    "divergencias_openfga_vs_crm": 0,
+    "script_sha256": "7c37a6b9bd90457014bed44a92aa2d4f740b44c0581b070a056e2567cb2dea45",
+    "dockerfile_sha256": "049aa7bf43d621ba816b13f0c9f16a3e6fe0c288de65a30744f0bb09c0529ed1",
+    "imagem_runtime": "sha256:8fb074be2203a7bf7ab1bd40f66f48755c471780e5de1c60d75fd9a994993ac9"
+  },
+  "subida_existente_s": 48,
+  "limite_instalacao_s": 900,
+  "testes_integrados": {
+    "aprovados": 20,
+    "falhas": 0,
+    "agente_privacidade_com_busca_real": 1,
+    "search_api": 14,
+    "seed": 4,
+    "otlp_tempo_loki": 1,
+    "modelo": "simulado localmente",
+    "isolamento_processos": "Teste OTLP em processo separado dos exportadores em memória."
+  },
+  "incidente_logs": {
+    "causa": "Loki recusou gravações por uso de disco acima do limite de 90% do WAL.",
+    "cache_docker_liberado_gb": 12.71,
+    "limite_wal_mantido": 0.9,
+    "prontidao_verifica_wal": true
+  },
+  "documentacao_e_relatorio_alterados": false,
+  "conferencia_final": {
+    "health_ready_agente": true,
+    "regras_sem_divergencias": 3,
+    "consultas_promql_validas": {
+      "atlas-a1-falha-tarefa": 0,
+      "atlas-a2-latencia-p95": 0,
+      "atlas-a3-respostas-truncadas": 0
+    },
+    "bucket_6s_presente": true,
+    "contador_resposta_final_presente": true,
+    "logs_correlacionados_persistidos": true,
+    "marcadores_privados_loki": 0,
+    "trace_distribuido_persistido": true
+  },
+  "ambiente_temporario_encerrado": true,
+  "silencio_notificacoes_fim_utc": "2026-12-09T00:38:17.952595+00:00",
+  "checks": {
+    "cargo_test_workspace": "passou antes dos ajustes finais do teste OTLP",
+    "testes_integrados_atuais": 20,
+    "clippy_workspace_all_targets": "passou, release, -D warnings",
+    "cargo_fmt": "passou",
+    "git_diff_check": "passou",
+    "arquivos_brutos_preservados_sha256": 141
+  }
+}

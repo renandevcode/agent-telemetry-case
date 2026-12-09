@@ -11,3 +11,7 @@ Case Dados & IA - Atlas.pdf
 *.log
 *.dump
 .DS_Store
+
+# Relatórios e exportações gerados localmente; fonte canônica em Markdown
+/REPORT.pdf
+/output/
