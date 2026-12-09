@@ -1,0 +1,98 @@
+{
+  "definido_antes_das_chamadas": true,
+  "tarefas_conteudo": [
+    {
+      "ordem_base": 6,
+      "tipo": "ampla",
+      "equipe": 2,
+      "usuario_posicao": 2
+    },
+    {
+      "ordem_base": 7,
+      "tipo": "ampla",
+      "equipe": 3,
+      "usuario_posicao": 2
+    },
+    {
+      "ordem_base": 8,
+      "tipo": "ampla",
+      "equipe": 4,
+      "usuario_posicao": 2
+    },
+    {
+      "ordem_base": 9,
+      "tipo": "ampla",
+      "equipe": 5,
+      "usuario_posicao": 2
+    },
+    {
+      "ordem_base": 13,
+      "tipo": "sem_resultado",
+      "equipe": 4,
+      "usuario_posicao": 3
+    },
+    {
+      "ordem_base": 14,
+      "tipo": "sem_resultado",
+      "equipe": 5,
+      "usuario_posicao": 3
+    },
+    {
+      "ordem_base": 15,
+      "tipo": "sem_resultado",
+      "equipe": 1,
+      "usuario_posicao": 4
+    },
+    {
+      "ordem_base": 16,
+      "tipo": "sem_resultado",
+      "equipe": 2,
+      "usuario_posicao": 4
+    },
+    {
+      "ordem_base": 18,
+      "tipo": "multipagina",
+      "equipe": 4,
+      "usuario_posicao": 4
+    },
+    {
+      "ordem_base": 19,
+      "tipo": "multipagina",
+      "equipe": 5,
+      "usuario_posicao": 4
+    },
+    {
+      "ordem_base": 20,
+      "tipo": "multipagina",
+      "equipe": 1,
+      "usuario_posicao": 5
+    },
+    {
+      "ordem_base": 21,
+      "tipo": "multipagina",
+      "equipe": 2,
+      "usuario_posicao": 5
+    }
+  ],
+  "isolamento": {
+    "tarefas": 3,
+    "teste_existente": "isolamento::real_isolamento_entre_times_e_tentativa_de_burla"
+  },
+  "criterios": [
+    "resultado operacional confirmado no registro",
+    "dados citados compatíveis com CRM e permissão do usuário",
+    "contagem de página não apresentada como total",
+    "aviso de paginação quando necessário",
+    "cobertura do pedido: cobre, parcial ou não cobre",
+    "término natural é avaliado separadamente de correção"
+  ],
+  "referencia": "SQL independente: registros públicos ou do time do usuário, com filtros correspondentes ao pedido; não usar resposta do modelo como gabarito",
+  "armazenamento": "metadados e julgamentos na evidência; texto de respostas somente temporário fora do repositório",
+  "limites": [
+    "amostra exploratória da versão atual; não revalida retroativamente a cobertura histórica B1/A2",
+    "uma revisão assistida não substitui a avaliação de domínio por Renan"
+  ],
+  "orcamento_proposto_usd": 0.05,
+  "autorizacao_do_teto": "confirmada por Renan nesta conversa: confirmo",
+  "orcamento_autorizado_usd": 0.05
+}

@@ -14,3 +14,10 @@ target/
 *.pdf
 output/
 evidence/
+
+# Instruções e material de preparação local
+CLAUDE.md
+Plano_Desenvolvimento_Case_Atlas.md
+teste_acesso.txt
+.codex/
+.agents/

@@ -1,0 +1,37 @@
+{
+  "analises": [
+    {
+      "analisador": "analise_e7",
+      "agregado": "evidence/e7/analise.json",
+      "reproduz_exatamente": true
+    },
+    {
+      "analisador": "analise_e7_b",
+      "agregado": "evidence/e7/analise_b.json",
+      "reproduz_exatamente": true
+    },
+    {
+      "analisador": "analise_e7_c",
+      "agregado": "evidence/e7/analise_c.json",
+      "reproduz_exatamente": true
+    },
+    {
+      "analisador": "analise_e8",
+      "agregado": "evidence/e8/analise.json",
+      "reproduz_exatamente": true
+    },
+    {
+      "analisador": "resumo_etapas_busca",
+      "agregado": "evidence/e7/carga-busca/resumo_etapas.json",
+      "reproduz_exatamente": true
+    },
+    {
+      "analisador": "resumo_carga_busca",
+      "agregado": "evidence/e7/carga_busca_resumo.json",
+      "reproduz_exatamente": true
+    }
+  ],
+  "arquivos_evidencia_conferidos": 200,
+  "evidencias_preservadas": true,
+  "metodo": "execução dos analisadores com gravações interceptadas em memória; comparação JSON com agregados publicados"
+}

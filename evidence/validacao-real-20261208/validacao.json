@@ -1,0 +1,157 @@
+{
+  "instante_utc": "2026-12-09T01:54:59.742681+00:00",
+  "modelo_real": true,
+  "tarefas": 3,
+  "sucessos_confirmados": 3,
+  "rodadas": 1,
+  "custo_informado_usd": 0.00141006,
+  "teto_usd": 0.05,
+  "dentro_do_orcamento": true,
+  "traces": [
+    {
+      "ordem": 0,
+      "trace_id": "6ebebc6bc1f7edda8993f662214ed950",
+      "request_id": "5aa08781-68c3-4146-a833-98ca3bb68aa8",
+      "servicos": [
+        "agent",
+        "search-api"
+      ],
+      "spans_por_nome": {
+        "agent.task": 1,
+        "authorization.phase": 2,
+        "busca.registros": 1,
+        "busca.requisicao": 1,
+        "db.acquire": 3,
+        "db.query": 3,
+        "llm.call": 2,
+        "openfga.check": 72,
+        "registro.aceitar": 1,
+        "registro.concluir": 1,
+        "search.request": 1,
+        "tool.search_records": 1
+      },
+      "llm": [
+        {
+          "llm.outcome": "ok",
+          "llm.finish_reason": "tool_calls",
+          "llm.custo": "0.0000978",
+          "llm.tokens_entrada": "460",
+          "llm.tokens_saida": "48"
+        },
+        {
+          "llm.outcome": "ok",
+          "llm.finish_reason": "stop",
+          "llm.custo": "0.0005961",
+          "llm.tokens_entrada": "2830",
+          "llm.tokens_saida": "286"
+        }
+      ],
+      "terminos_finais": [
+        "stop"
+      ],
+      "logs_correlacionados": 1,
+      "registro_confirmado": true
+    },
+    {
+      "ordem": 1,
+      "trace_id": "3c56b817d5d61cc6b845be675ea31c1a",
+      "request_id": "973f4f74-1b9a-4ae1-b53a-9178d1aae81b",
+      "servicos": [
+        "agent",
+        "search-api"
+      ],
+      "spans_por_nome": {
+        "agent.task": 1,
+        "authorization.phase": 2,
+        "busca.registros": 1,
+        "busca.requisicao": 1,
+        "db.acquire": 3,
+        "db.query": 3,
+        "llm.call": 2,
+        "openfga.check": 56,
+        "registro.aceitar": 1,
+        "registro.concluir": 1,
+        "search.request": 1,
+        "tool.search_records": 1
+      },
+      "llm": [
+        {
+          "llm.outcome": "ok",
+          "llm.finish_reason": "stop",
+          "llm.custo": "0.0006057",
+          "llm.tokens_entrada": "2834",
+          "llm.tokens_saida": "301"
+        },
+        {
+          "llm.outcome": "ok",
+          "llm.finish_reason": "tool_calls",
+          "llm.custo": "0.00004194",
+          "llm.tokens_entrada": "462",
+          "llm.tokens_saida": "48"
+        }
+      ],
+      "terminos_finais": [
+        "stop"
+      ],
+      "logs_correlacionados": 1,
+      "registro_confirmado": true
+    },
+    {
+      "ordem": 2,
+      "trace_id": "e2c06c83f6e56787d3b37d2cc412019b",
+      "request_id": "7636ae78-0aaf-4937-8c97-068655fe53ea",
+      "servicos": [
+        "agent",
+        "search-api"
+      ],
+      "spans_por_nome": {
+        "agent.task": 1,
+        "busca.registros": 1,
+        "busca.requisicao": 1,
+        "db.acquire": 2,
+        "db.query": 2,
+        "llm.call": 2,
+        "registro.aceitar": 1,
+        "registro.concluir": 1,
+        "search.request": 1,
+        "tool.search_records": 1
+      },
+      "llm": [
+        {
+          "llm.outcome": "ok",
+          "llm.finish_reason": "tool_calls",
+          "llm.custo": "0.00004209",
+          "llm.tokens_entrada": "463",
+          "llm.tokens_saida": "48"
+        },
+        {
+          "llm.outcome": "ok",
+          "llm.finish_reason": "stop",
+          "llm.custo": "0.00002643",
+          "llm.tokens_entrada": "537",
+          "llm.tokens_saida": "7"
+        }
+      ],
+      "terminos_finais": [
+        "stop"
+      ],
+      "logs_correlacionados": 1,
+      "registro_confirmado": true
+    }
+  ],
+  "prometheus": {
+    "consulta": "sum(atlas_tarefa_finalizadas_total{job=\"agent\",task_status=\"ok\"})",
+    "valor_acumulado_observado": 3.0,
+    "limitacao": "contador acumulado; não atribui isoladamente todo o valor à rodada"
+  },
+  "limites": [
+    "três casos não validam qualidade semântica nem estimam confiabilidade de produção",
+    "sem recriação de serviços nem instalação isolada nesta rodada"
+  ],
+  "conciliacao_chave": {
+    "antes_usd": 0.45345849,
+    "depois_usd": 0.45486855,
+    "diferenca_usd": 0.00141006,
+    "igual_ao_custo_informado": true
+  }
+}

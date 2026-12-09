@@ -1,0 +1,12 @@
+{
+  "inicio_utc": "2026-12-09T02:34:44.397552+00:00",
+  "modelo": "mistralai/mistral-small-2603",
+  "provedor_solicitado": "mistral/zdr",
+  "orcamento_usd": 0.05,
+  "tarefas_conteudo": 12,
+  "tarefas_isolamento_reservadas": 3,
+  "imagem_runtime": "sha256:47012690a606dd6ea24ba95fb29d4f3e9c89fd565d9b2080cce9f2d7abc97194",
+  "git_head": "f519cd0ecaa17b2d2f47e43b13cda4c25d94a2f0",
+  "uso_chave_antes_usd": 0.4623558,
+  "respostas_salvas_no_repositorio": false
+}

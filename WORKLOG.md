@@ -1,5 +1,52 @@
 # WORKLOG
 
+## Auditoria do relatório e preparação da avaliação real — 08/12/2026
+
+- Pedido atual: conferir novamente o projeto e redigir o relatório com resultados concretos, sem confundir ausência de teste com resultado negativo.
+- As seis análises E7/E8 e resumos da busca foram executadas com gravações interceptadas em memória: seis agregados JSON idênticos aos publicados. Hashes dos 200 arquivos de evidência anteriores preservados. Registro numérico em `evidence/revisao-relatorio-20261208/analises.json`.
+- `cargo test --release --locked --offline --workspace`: 103 aprovados, 25 ignorados e zero falhas. A primeira tentativa no sandbox não permitiu abrir as portas locais dos servidores simulados; a execução liberada passou. Fmt e diff-check passaram.
+- Build Docker de integração não executado: a solicitação de permissão foi recusada. Não atribuir à auditoria uma nova execução dos 23 testes integrados anteriores.
+- Plano fixado antes das novas chamadas: 12 perguntas (quatro amplas, quatro sem resultado e quatro multipágina) e três casos do teste de isolamento existente. Referência SQL independente preparada; só contagens foram salvas no repositório. As quatro buscas sem resultado têm total esperado zero; as demais têm 440 a 1.400 registros permitidos, conforme o usuário e o filtro.
+- **Autorização da rodada real:** Renan respondeu “confirmo” nesta conversa ao teto de US$ 0,05 para até 15 tarefas (12 de conteúdo e três de isolamento). Modelo `mistralai/mistral-small-2603`, endpoint OpenRouter `https://openrouter.ai/api/v1/chat/completions`, provedor `mistral/zdr`, sem fallback. Prompt e parâmetros existentes preservados. Sem repetição automática pelo cliente, sem compra de créditos; interromper próximos envios se o consumo informado atingir o teto ou ficar indisponível. Retentativas internas do agente continuam limitadas pela configuração existente. Resultados serão registrados após execução.
+
+## Interface HTML de demonstração — 08/12/2026
+
+- Página branca servida pelo próprio agente em `GET /`, com UUID do usuário editável, pergunta,
+  botão de envio e saída textual. Usa `POST /tasks` na mesma origem; não adiciona dependência,
+  CORS, serviço, chave no navegador ou mudança no modelo/autorização.
+- O UUID é informado pelo operador, conforme pedido de Renan, para comparar permissões entre
+  usuários sintéticos. A página não é autenticação. Campos ficam bloqueados durante a consulta;
+  erros aparecem na saída e pedidos sem confirmação não são reenviados automaticamente.
+- Resposta inserida com `textContent`, sem executar HTML retornado pelo modelo. Sem armazenamento
+  no navegador nem exportação de conteúdo. Cada clique válido em Enviar pode gerar cobrança.
+- Verificado em Chrome headless com servidor local simulado: UUID inválido, troca de usuário,
+  texto seguro, envio único, erro HTTP, perda de resposta, conclusão incerta e largura móvel.
+  Foram cinco POSTs simulados; nenhuma chamada paga. Captura de tela inspecionada visualmente.
+- Build Docker e rustfmt/diff-check passaram. Atualizado somente o contêiner do agente; página HTML
+  real e `/ready` retornaram 200. A suíte completa anterior não foi repetida para esta mudança de interface.
+
+## Consulta de perguntas e respostas autorizada — 08/12/2026
+
+- **Autorização:** Renan selecionou “Autorizar até US$ 0,05” para esta execução na conversa.
+- **Modelo/endpoint:** `mistralai/mistral-small-2603`, OpenRouter `https://openrouter.ai/api/v1/chat/completions`, provedor `mistral/zdr`, sem fallback; parâmetros existentes preservados.
+- **Escopo:** uma única rodada das três perguntas do conjunto `demo`, concorrência 1. Mostrar as respostas na conversa; não guardar seu texto no repositório ou na telemetria. Nenhum reenvio automático pelo cliente.
+- **Orçamento e limite:** até US$ 0,05 para a rodada; interromper os pedidos seguintes se o consumo informado atingir o teto ou ficar indisponível. Mantidas as retentativas internas limitadas já configuradas no agente; o cliente não repete pedidos cuja resposta se perder.
+- **Resultado:** 3 tarefas executadas; estados {"ok": 3}. Soma de custo conhecido: US$ 0.00125094. Motivo de interrupção: nenhum. Respostas mostradas na conversa e não salvas na evidência. Metadados em `evidence/consulta-respostas-20261209T021302Z-2e0ced07`; crédito antes/depois registrado, sujeito a atraso e a outro tráfego da chave.
+
+## Validação paga final autorizada — 08/12/2026
+
+- **Autorização:** Renan respondeu “autorizo” nesta conversa após a proposta de escopo e orçamento.
+- **Modelo e endpoint:** `mistralai/mistral-small-2603`, OpenRouter `https://openrouter.ai/api/v1/chat/completions`, provedor `mistral/zdr`, sem fallback; prompt e parâmetros existentes preservados.
+- **Escopo e limite:** uma única rodada do conjunto `demo`, três tarefas sintéticas com concorrência 1, sem repetição automática da rodada. Retentativas internas já configuradas permanecem limitadas pelo agente (até seis tentativas ao modelo por tarefa).
+- **Orçamento:** até US$ 0,05 nesta rodada; sem compra de créditos. Conferir consumo da chave antes/depois e custos informados por tarefa. Leitura da chave pode ter atraso; uso ausente não será tratado como zero.
+- **Verificação:** prontidão antes do envio; depois, resultados, registro persistente e correlação de telemetria. A rodada não substitui avaliação semântica nem instalação isolada.
+- **Resultado:** rodada única concluída, 3/3 tarefas `ok`, HTTP 200 e conclusão confirmada no PostgreSQL; seis chamadas ao modelo, três buscas, zero retentativas e zero argumentos inválidos. As três finais terminaram em `stop`.
+- **Consumo conciliado:** a chave passou de US$ 0,45345849 para US$ 0,45486855 (diferença US$ 0,00141006), igual à soma informada. A primeira leitura após a rodada ainda estava atrasada. **Consumo informado:** US$ 0,00141006; 7.586 tokens de entrada, 738 de saída, 1.264 em cache, zero tokens de raciocínio informados; cobertura de uso nas três tarefas. Abaixo do teto de US$ 0,05.
+- **Telemetria:** os três traces contêm agente, busca real e spans do registro; duas buscas fizeram 72 e 56 checks OpenFGA, a busca sem resultado não examinou candidatos. Um log correlacionado por tarefa encontrado no Loki e contador de conclusões disponível no Prometheus. O contador é acumulado; o valor isolado não é atribuído integralmente à rodada.
+- **Evidências:** `evidence/validacao-real-20261208/` contém manifesto, tarefas, resumo, pré-checagem, consultas sanitizadas e leituras de consumo. A imagem runtime corresponde à validação integrada anterior. As medições históricas E6/E8 não foram alteradas.
+- **Execução:** a primeira tentativa de iniciar o executor copiado da imagem falhou por incompatibilidade de GLIBC antes de enviar pedidos. O executor foi compilado para o host; somente a execução seguinte enviou as três tarefas autorizadas. Não houve repetição de rodada, recriação de serviços, envio ao Slack ou mudança de inferência.
+- **Relatório:** substituída a ausência de validação paga pelo resultado desta rodada. Mantidas as limitações de qualidade semântica e instalação isolada da última versão.
+
 Revisão técnica iniciada em 08/12/2026. Plano de referência: `Plano_Desenvolvimento_Case_Atlas.md` (v1.6).
 
 ## Limpeza da entrega no GitHub — 08/12/2026
@@ -1525,3 +1572,20 @@ Todos os passos, com o log bruto em `evidence/e10/instalacao/tempos.log`:
 - **Limite:** o teto de crédito configurado por Renan na própria chave do OpenRouter.
 - **Execução (07/12/2026, 07:21 UTC):** rodada única, por Renan com `! AGENT_PORT=8090 carga/demo.sh`. Resultado: 1 `ok`, 2 `falha_dependencia` (HTTP 503 do provedor, com 2 retentativas cada, 1 chamada ao modelo por tarefa). Gasto informado pelo provedor: cerca de US$ 0,00021, dentro do orçamento. Registros em `evidence/demo/tarefas.jsonl`. Os traces das falhas são `d68ffaf8c4ae5257ba8b202ebc97454b` e `1851b1ef507e4f50cf6c31d967bbca3c`.
 - **Causa das falhas:** não confirmada. Os dois 503 são do provedor, mas o campo de categoria do erro no trace não foi lido ainda. A hipótese é indisponibilidade transitória, que é o mesmo padrão das falhas da B1, ainda sem causa registrada.
+
+
+## 08/12/2026: relatório com avaliação real autorizada
+
+Renan confirmou até 15 tarefas reais, teto US$ 0,05. Foram executadas 12 tarefas de conteúdo pela API e três de isolamento no loop do agente, com Mistral Small via OpenRouter, sem simulador. Custos informados: US$ 0,00629553 + US$ 0,00130857 = US$ 0,00760410. Todas concluíram operacionalmente; no isolamento, os 30 registros devolvidos respeitaram as permissões conferidas no PostgreSQL. Quatro consultas vazias foram consistentes com a base. Duas respostas associaram campos incorretamente; quatro pedidos de todas as páginas tiveram cobertura parcial. Revisão assistida por IA, não avaliação humana independente nem prova de qualidade histórica antes/depois. Evidências sanitizadas em evidence/revisao-relatorio-20261208. Respostas não copiadas ao repositório. PDF mantém uma página e tabelas históricas E6/E8, distinguindo custo normalizado da cobrança real. Nenhuma mudança de prompt/modelo nesta atualização. PDF renderizado e conferido visualmente.
+
+
+## 08/12/2026: conferência final de execução e publicação
+
+README corrigido: requisitos Git/Bash/curl, uso de Rust/Cargo para carga no host, relatório concluído e avaliação real de conteúdo. REPORT.md criado com o mesmo conteúdo das tabelas e do texto do PDF de uma página. Links locais conferidos, nenhum quebrado. GitHub consultado: main bbbf83b já incorpora a limpeza anterior e tem árvore igual ao HEAD f519cd0; alterações locais posteriores ainda não publicadas. Nenhum commit, push ou merge feito nesta conferência.
+
+Verificação atual: 103 testes locais passaram, 25 ignorados, zero falhas; clippy release workspace/all-targets com -D warnings, rustfmt, ShellCheck, sintaxe Bash, compose config e diff-check passaram. Agente e busca prontos; seed verify confirmou 50 usuários, zero divergências CRM/regra e OpenFGA/CRM, usuário inexistente rejeitado. Não houve chamadas pagas adicionais, build Docker, nova rodada dos 23 testes integrados ou reinstalação do zero. Os 21 arquivos novos de evidência não contêm os segredos locais conferidos. PDF renderizado e inspecionado. teste_acesso.txt é roteiro local opcional, não necessário para execução ou entrega. Detalhes em evidence/revisao-relatorio-20261208/testes.json.
+
+
+## 08/12/2026: limpeza do material local da entrega
+
+O enunciado pede documentar chave/modelo, não compartilhar a chave pessoal. README explicita a configuração de chave própria pelo avaliador. PDF do enunciado e .env permanecem fora do versionamento; nenhum commit desses caminhos foi encontrado no histórico consultado. CLAUDE.md e Plano_Desenvolvimento_Case_Atlas.md retirados apenas do índice, preservando cópias locais; teste_acesso.txt e pastas locais de ferramentas ficam ignorados. Esses arquivos não participam da compilação. Código, configuração exemplo, instruções, relatório, análises e evidências foram preservados. Não houve reescrita do histórico nem publicação remota nesta limpeza.

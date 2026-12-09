@@ -1,0 +1,55 @@
+{
+  "alteracoes_locais": true,
+  "aquecimento_verificado": false,
+  "concorrencia": 1,
+  "concorrencia_escopo": "HTTP no cliente; servidor pode continuar trabalhando apos perda de resposta ou timeout",
+  "configuracao_servidor_verificada": false,
+  "conjunto": "demo",
+  "conjunto_fonte": "carga/conjuntos.json",
+  "destino_origem": "http://127.0.0.1:8090",
+  "duracao_http_semantica": "construcao e envio HTTP ate leitura e decodificacao JSON; nao e duracao do servidor",
+  "espera_vaga_semantica": "tempo aguardando acquire_owned; duracao_total_s inclui tambem agendamento e preparacao",
+  "inicio_run_utc": "2026-12-09T02:06:35+00:00",
+  "inicio_utc_semantica": "alias de inicio_envio_utc; duracao_cliente_s e alias de duracao_http_s",
+  "manifesto_fase": "planejamento_antes_dos_envios; resumo.json so e preenchido ao concluir",
+  "modelo_carga": "lote_com_ate_n_pedidos_http_em_voo_sem_taxa_constante",
+  "pedidos": [
+    {
+      "criacao_desde_inicio_run_s": 0.000016574,
+      "criacao_utc": "2026-12-09T02:06:35.286+00:00",
+      "equipe": 1,
+      "ordem": 0,
+      "request_id": "2b561a3b-0123-407e-b204-40225379ca3d",
+      "tipo": "ampla"
+    },
+    {
+      "criacao_desde_inicio_run_s": 0.000019399,
+      "criacao_utc": "2026-12-09T02:06:35.286+00:00",
+      "equipe": 2,
+      "ordem": 1,
+      "request_id": "1c4eb654-ece3-46f0-9d20-11a1544bc9d4",
+      "tipo": "estreita"
+    },
+    {
+      "criacao_desde_inicio_run_s": 0.000021335,
+      "criacao_utc": "2026-12-09T02:06:35.286+00:00",
+      "equipe": 3,
+      "ordem": 2,
+      "request_id": "7b204702-2870-4e42-b9c1-0b93aecf965e",
+      "tipo": "sem_resultado"
+    }
+  ],
+  "persistencia": "flush por conclusao; manifesto sincronizado antes dos envios; nao garante JSONL contra queda de energia",
+  "redirecionamentos_http": false,
+  "relogio_duracoes": "monotonico; offsets relativos ao inicio da rodada",
+  "request_id_semantica": "correlacao para reconciliacao; nao confirma recebimento nem garante idempotencia",
+  "retentativas_http": false,
+  "revisao_git": "f519cd0ecaa17b2d2f47e43b13cda4c25d94a2f0",
+  "revisao_git_escopo": "checkout_do_executor_no_inicio; nao_identifica_binario_ou_servidor",
+  "run_id": "dbae80e3-1a96-4b3b-b07a-ea707df7d7ce",
+  "tarefas_previstas": 3,
+  "timeout_cliente_s": 150,
+  "uso_semantica": "por tarefa; null indisponivel; tokens_totais = entrada + saida sem somar cache ou raciocinio novamente",
+  "versao_pacote_executor": "0.1.0",
+  "versao_registro": 2
+}

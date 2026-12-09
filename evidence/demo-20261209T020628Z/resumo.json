@@ -1,0 +1,65 @@
+{
+  "alteracoes_locais": true,
+  "cobertura_uso": {
+    "custo": {
+      "cobertura": 1.0,
+      "soma_conhecida": 0.00134406,
+      "tarefas_com_dado": 3,
+      "tarefas_sem_dado": 0,
+      "total_completo": 0.00134406
+    },
+    "tokens_cache": {
+      "cobertura": 1.0,
+      "soma_conhecida": 1264,
+      "tarefas_com_dado": 3,
+      "tarefas_sem_dado": 0,
+      "total_completo": 1264
+    },
+    "tokens_entrada": {
+      "cobertura": 1.0,
+      "soma_conhecida": 7586,
+      "tarefas_com_dado": 3,
+      "tarefas_sem_dado": 0,
+      "total_completo": 7586
+    },
+    "tokens_raciocinio": {
+      "cobertura": 1.0,
+      "soma_conhecida": 0,
+      "tarefas_com_dado": 3,
+      "tarefas_sem_dado": 0,
+      "total_completo": 0
+    },
+    "tokens_saida": {
+      "cobertura": 1.0,
+      "soma_conhecida": 628,
+      "tarefas_com_dado": 3,
+      "tarefas_sem_dado": 0,
+      "total_completo": 628
+    },
+    "tokens_totais": {
+      "cobertura": 1.0,
+      "soma_conhecida": 8214,
+      "tarefas_com_dado": 3,
+      "tarefas_sem_dado": 0,
+      "total_completo": 8214
+    }
+  },
+  "concorrencia": 1,
+  "conjunto": "demo",
+  "duracao_run_s": 8.271844477,
+  "falhas_confirmadas_servidor": 0,
+  "fim_run_utc": "2026-12-09T02:06:43+00:00",
+  "inicio_run_utc": "2026-12-09T02:06:35+00:00",
+  "manifesto": "manifesto.json",
+  "por_status": {
+    "ok": 3
+  },
+  "resultados_desconhecidos": 0,
+  "revisao_git": "f519cd0ecaa17b2d2f47e43b13cda4c25d94a2f0",
+  "run_id": "dbae80e3-1a96-4b3b-b07a-ea707df7d7ce",
+  "sucessos_confirmados": 3,
+  "tarefas": 3,
+  "tarefas_previstas": 3,
+  "timeout_cliente_s": 150,
+  "versao_registro": 2
+}

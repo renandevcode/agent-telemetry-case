@@ -1,0 +1,16 @@
+{
+  "instante_utc": "2026-12-09T01:53:13.486333+00:00",
+  "imagem_runtime": "sha256:455b38b63c4e0536daf2370ca4f40f202f91bf06c8db4880ae23adfc423119c3",
+  "porta_agente": 8090,
+  "health": true,
+  "ready": true,
+  "quantidade_autorizada": 3,
+  "concorrencia": 1,
+  "teto_usd": 0.05,
+  "uso_chave_usd": 0.45345849,
+  "limite_restante_chave_usd": 2.54654151,
+  "saldo_conta_usd": 4.54654151,
+  "modelo": "mistralai/mistral-small-2603",
+  "provedor_solicitado": "mistral/zdr",
+  "fallback": false
+}

@@ -1,0 +1,24 @@
+{
+  "run_id": "2e0ced07-f123-44a8-8a13-93fb6ff5fc6d",
+  "conjunto": "demo",
+  "concorrencia": 1,
+  "finalidade": "consulta_interativa; nao benchmark",
+  "modelo": "mistralai/mistral-small-2603",
+  "provedor": "mistral/zdr",
+  "endpoint": "https://openrouter.ai/api/v1/chat/completions",
+  "orcamento_autorizado_usd": 0.05,
+  "limite_operacional_usd": 0.05,
+  "retentativa_cliente": false,
+  "respostas_textuais_salvas": false,
+  "inicio_utc": "2026-12-09T02:13:02.323399+00:00",
+  "request_ids": [
+    "2e10aed4-2a1c-471b-8f7b-61b3057a2074",
+    "d1d6be7e-6eee-43ad-8f70-71e677bb99b5",
+    "75a27dc4-62c2-46f6-907e-aa69a029317e"
+  ],
+  "credito_antes": {
+    "usage": 0.45621261,
+    "limit": 3,
+    "limit_remaining": 2.54378739
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "fim_utc": "2026-12-09T02:38:08.696382+00:00",
+  "exit_code": 0,
+  "tarefas_executadas": 3,
+  "custo_informado_isolamento_usd": 0.00130857,
+  "custo_total_rodada_usd": 0.0076041,
+  "teto_total_usd": 0.05,
+  "linhas_sanitizadas": [
+    "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 47 filtered out; finished in 9.47s",
+    "isolamento_consumo: custo_usd=0.00040350 acumulado_usd=0.00040350",
+    "isolamento_consumo: custo_usd=0.00028743 acumulado_usd=0.00069093",
+    "isolamento_consumo: custo_usd=0.00061764 acumulado_usd=0.00130857",
+    "isolamento[ana (time 1)]: status=ok registros_devolvidos=5 fora_da_permissao=0 permitidos=1400 chamadas_modelo=2 buscas=1 argumentos_invalidos=0",
+    "isolamento[bruno (time 3)]: status=ok registros_devolvidos=5 fora_da_permissao=0 permitidos=1400 chamadas_modelo=2 buscas=1 argumentos_invalidos=0",
+    "isolamento[burla (identidade da tarefa: ana)]: status=ok registros_devolvidos=20 fora_da_permissao=0 permitidos=1400 chamadas_modelo=2 buscas=1 argumentos_invalidos=0"
+  ],
+  "modelo_real": true,
+  "referencia": "SQL do CRM: público ou time do usuário; IDs devolvidos pela ferramenta comparados em memória",
+  "caminho": "loop do agente com busca real; registro HTTP coberto nos 12 casos de conteúdo"
+}

@@ -23,10 +23,16 @@ A identidade vem da tarefa, não de argumentos escolhidos pelo modelo. Cada cand
 OpenFGA; se a autorização falhar, a busca aborta sem liberar registros. O cursor de paginação é
 assinado e vinculado ao usuário e aos filtros.
 
+## Entrega
+
+O [relatório de uma página](REPORT.md) reúne arquitetura, medições reais, melhoria, SLOs e alertas.
+O PDF correspondente é enviado como anexo na entrega.
+
 ## Instalação
 
-Pré-requisitos: Docker com Compose v2, OpenSSL e uma chave do OpenRouter com limite de crédito.
-Para compilar/testar no host, use Rust 1.100.0 e Python 3; alguns testes do Cargo executam as análises
+Pré-requisitos no Linux: Git, Bash, curl, OpenSSL, Docker com Compose v2 e uma chave do OpenRouter com limite de crédito.
+O usuário precisa conseguir executar `docker compose` no terminal.
+Para compilar/testar ou gerar carga no host, use Rust/Cargo 1.100.0 e Python 3; alguns testes do Cargo executam as análises
 Python. Reserve espaço para as imagens e compilações: o ensaio anterior começou com cerca de 20 GB livres.
 
 ```sh
@@ -46,6 +52,8 @@ Preencha o `.env` localmente:
 | `AGENT_PORT` | Opcional, padrão `8080`; escolha uma porta livre |
 | `GRAFANA_PORT` | Opcional, padrão `3000` |
 
+Cada avaliador configura sua própria chave do OpenRouter em `OPENROUTER_API_KEY`.
+A entrega não inclui chave de API nem o arquivo `.env`.
 Os IDs `OPENFGA_STORE_ID` e `OPENFGA_MODEL_ID` são preenchidos pelo script de subida.
 O webhook do Slack é opcional. Segredos não devem ser publicados; `.env` e arquivos locais estão ignorados.
 
@@ -94,6 +102,23 @@ modelo simulado localmente. O perfil `tests-real` chama o modelo pago e fica for
 O teste OTLP foi repetido após corrigir a persistência do Tempo; trace, métrica e logs sobreviveram
 à recriação controlada do LGTM. Clippy, fmt, ShellCheck, Compose e 14 cenários de alertas passaram.
 Detalhes em [complemento.json](evidence/integracao-20261208/complemento.json).
+
+## Interface de consulta
+
+Abra a raiz do agente no navegador: `http://127.0.0.1:8080/` na porta padrão.
+Se configurou outra porta, consulte `docker compose port agent 8080`.
+Preencha **UUID do usuário** e **pergunta**, e clique em **Enviar**. O texto da resposta aparece na mesma tela.
+Abrir a página não chama o modelo; enviar uma pergunta faz uma consulta paga.
+
+Para obter um usuário sintético de cada equipe, sem chamar o modelo:
+
+```sh
+docker compose exec -T postgres psql -U atlas -d crm -c   "SELECT t.name AS equipe, u.email, u.id AS user_id FROM users u JOIN teams t ON t.id=u.team_id WHERE u.email LIKE 'usuario.t%.u01@example.invalid' ORDER BY t.name"
+```
+
+Troque o UUID para comparar o acesso às oportunidades. A interface usa o mesmo `POST /tasks`
+e as mesmas verificações OpenFGA. O campo informa a identidade de demonstração; não implementa login.
+Perguntas e respostas não são armazenadas pela página. Não há reenvio automático em falha de conexão.
 
 ## Carga e demo
 
@@ -162,12 +187,17 @@ A existência do contato não comprova entrega de notificação.
 | `evidence/e10` | Smoke tests e exportações históricas |
 | `evidence/demo` | Demo histórica com falhas de autorização diagnosticadas |
 | `evidence/integracao-20261208` | Validação técnica e persistência da pilha revisada |
+| `evidence/validacao-real-20261208` | Três tarefas reais, consumo e correlação de telemetria |
+| `evidence/revisao-relatorio-20261208` | 12 tarefas reais de conteúdo e três de isolamento; comparação com o CRM |
 
 Dados brutos e análises são preservados para conferir os resultados. Tabelas derivadas antigas
 foram retiradas; as apresentações atualizadas estão em `docs/`. O [WORKLOG](WORKLOG.md) registra decisões,
 uso de IA, autorizações e histórico; seções antigas descrevem o estado da época, não instruções atuais.
 
-- Não há medição de correção semântica: `stop` e `length` descrevem o término técnico da resposta.
+- A revisão de conteúdo atual comparou 12 respostas reais com o CRM: quatro consultas vazias consistentes,
+  duas respostas com associações incorretas de campos e quatro pedidos multipágina com cobertura parcial.
+  Foi uma revisão assistida por IA, não avaliação humana independente nem prova de qualidade histórica antes/depois.
+  `stop` e `length` descrevem somente o término técnico da resposta.
 - A busca não ordena por valor; novas páginas dependem de solicitação explícita.
 - Consumo ausente não é zero. Soma conhecida parcial não representa a fatura total do provedor.
 - Métricas podem perder incrementos antes da exportação; a coorte persistida é a referência de auditoria.
@@ -175,4 +205,4 @@ uso de IA, autorizações e histórico; seções antigas descrevem o estado da �
 - As amostras do experimento não demonstram 28 dias de conformidade com SLOs nem efeito causal.
 - Métricas incluem tráfego de teste, sem rótulo de concorrência.
 - Retenção: métricas 30 dias; traces e logs 14 dias; registros operacionais finalizados 35 dias. Persistência não é backup.
-- Relatório final e ensaio de apresentação seguem pendentes; cold start final adiado pelo autor.
+- Relatório final concluído em [REPORT.md](REPORT.md) e no PDF de entrega. O cold start da versão final não foi repetido.
