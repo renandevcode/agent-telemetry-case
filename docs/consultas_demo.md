@@ -1,6 +1,6 @@
 # Consultas para a demo
 
-Consultas revisadas em 08/12/2026. Resultados antigos explicitamente indicados vêm da instalação limpa de 02/12 (`evidence/e10/instalacao/tempos.log`) e não são medições da versão atual.
+Consultas revisadas em 08/12/2026. Resultados antigos explicitamente indicados vêm da instalação limpa de 02/12 (`evidence/e10/`) e não são medições da versão atual.
 Abra o Grafana em `http://127.0.0.1:3000`, em **Explore**. Fontes padrão: `prometheus`, `loki`, `tempo`.
 O `trace_id` de cada tarefa sai de `carga/demo.sh`.
 
@@ -75,6 +75,12 @@ No Grafana: **Alerting → Alert rules → pasta `Atlas`**. São três regras (A
 carregadas do arquivo de provisionamento montado (`infra/lgtm/alertas-atlas.yaml`).
 O estado atual sem tráfego é **NoData**; isso não comprova saúde da cadeia de exportação. A evidência de estados e disparos da E9 corresponde às regras e métricas daquela execução.
 
-Para mostrar um Firing de verdade, a receita medida na E9 é: parar `search-api` (`docker compose stop search-api`,
-sem recriar), rodar 25 tarefas com c=5 e esperar os 5 minutos do `for`. O gasto foi de US$ 0,0008.
-Religue com `docker compose start search-api`.
+Os disparos da E9 são evidência histórica, não uma validação das regras revisadas. A validação
+atual inclui 14 cenários controlados no Promtool; condições e resultados estão em
+`evidence/integracao-20261208/complemento.json`.
+
+Para conferir se as três regras instaladas coincidem com o arquivo versionado, sem chamar o modelo:
+
+```sh
+cargo run --locked --release -p carga --bin alertas -- --conferir
+```
