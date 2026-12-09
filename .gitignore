@@ -1,5 +1,10 @@
 # Segredos e configuração local
 .env
+.env.*
+!.env.example
+
+# Preferências e permissões locais do assistente
+/.claude/
 
 # Builds e artefatos do Rust
 target/
@@ -15,3 +20,8 @@ Case Dados & IA - Atlas.pdf
 # Relatórios e exportações gerados localmente; fonte canônica em Markdown
 /REPORT.pdf
 /output/
+
+# Visualizações derivadas; dados brutos e apresentações atuais ficam versionados
+/evidence/e6/*/tabela.md
+/evidence/e6/*/arvore-*.txt
+/evidence/e7/tabelas.md

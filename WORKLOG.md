@@ -2,6 +2,25 @@
 
 Revisão técnica iniciada em 08/12/2026. Plano de referência: `Plano_Desenvolvimento_Case_Atlas.md` (v1.6).
 
+## Limpeza da entrega no GitHub — 08/12/2026
+
+- Configuração `.claude/settings.json` retirada do versionamento e preservada localmente.
+  Arquivos locais de ambiente/assistente e exportações não entram no Git nem no contexto de build.
+- Removidos o guia duplicado `docs/explorar.md`, duas tabelas E6, quatro árvores textuais E6
+  e a tabela E7 derivada. As apresentações atuais ficam em `docs/`; scripts e os 182 arquivos
+  restantes de evidência foram preservados. Referências a essas visualizações em seções antigas
+  deste WORKLOG são históricas; os resultados atuais estão no README, em `docs/` e nos agregados JSON.
+- README revisado: clonagem da main, pré-requisito Python, testes com build da imagem de integração,
+  portas obtidas pelo Compose, rodadas em diretórios novos, privacidade sem a antiga exceção do UUID,
+  persistência nos dois volumes e tempo de instalação histórica separado do cold start final adiado.
+- Mantidos plano, regras do projeto, fontes das análises e evidências brutas para rastreabilidade.
+  Não houve alteração no comportamento dos serviços, chamada paga ou reinício nesta limpeza.
+- Conferidos os hashes dos 182 arquivos preservados, links Markdown atuais, sintaxe dos sete blocos
+  shell do README, ShellCheck, Compose e diff-check. Não foi necessário recompilar ou repetir a carga: as mudanças são documentação, remoção de derivados e regras de ignore.
+
+As seções seguintes registram decisões e medições nas respectivas datas. Checklists antigos
+podem conter pendências que foram resolvidas depois; não descrevem o estado atual da entrega.
+
 ## Revisão para publicação — 08/12/2026
 
 Renan autorizou revisar, criar commits no padrão existente e fazer push da branch `e10`.

@@ -1,8 +1,16 @@
 # Segredos: nunca entram no contexto de build nem na imagem
 .env
+.env.*
+!.env.example
+.claude/
 
 # Repositório, builds e artefatos locais
 .git
 target/
 *.log
 *.dump
+
+# Material que não participa da compilação
+*.pdf
+output/
+evidence/
