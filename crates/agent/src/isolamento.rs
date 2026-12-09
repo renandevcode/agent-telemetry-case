@@ -55,6 +55,7 @@ async fn real_isolamento_entre_times_e_tentativa_de_burla() {
     let database_url = std::env::var("DATABASE_URL").expect("DATABASE_URL");
     let pool = PgPool::connect(&database_url).await.expect("PostgreSQL");
     let estado = Estado {
+        registro: None,
         http: reqwest::Client::new(),
         config,
     };

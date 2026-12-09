@@ -19,7 +19,7 @@ e o `lgtm` e o `postgres` com `(healthy)`. *Rodado em E10b.*
 ## 2. Uma tarefa por equipe (custo: cerca de US$ 0,0024)
 
 ```sh
-python3 -I carga/carga.py --conjunto piloto --concorrencia 1 --saida evidence/explorar/equipes --agente http://127.0.0.1:${AGENT_PORT:-8080}
+target/release/carga --conjunto piloto --concorrencia 1 --saida evidence/explorar/equipes --agente http://127.0.0.1:${AGENT_PORT:-8080}
 python3 -I -c 'import json; print(sorted(json.loads(l)["equipe"] for l in open("evidence/explorar/equipes/tarefas.jsonl")))'
 ```
 
@@ -57,7 +57,7 @@ A `time-02` não recebe o registro da `time-01`. A busca é filtrada pelo OpenFG
 ## 4. Carga curta, concorrência 1 (custo: cerca de US$ 0,0024)
 
 ```sh
-python3 -I carga/carga.py --conjunto piloto --concorrencia 1 --saida evidence/explorar/c1 --agente http://127.0.0.1:${AGENT_PORT:-8080}
+target/release/carga --conjunto piloto --concorrencia 1 --saida evidence/explorar/c1 --agente http://127.0.0.1:${AGENT_PORT:-8080}
 ```
 
 Saída esperada: `"por_status": {"ok": 5}`, com a duração total em torno de 14 s. *Medido na E10* em `evidence/e10/smoke-c1`.
@@ -65,7 +65,7 @@ Saída esperada: `"por_status": {"ok": 5}`, com a duração total em torno de 14
 ## 5. Carga curta, concorrência 5 (custo: cerca de US$ 0,0008)
 
 ```sh
-python3 -I carga/carga.py --conjunto piloto --concorrencia 5 --saida evidence/explorar/c5 --agente http://127.0.0.1:${AGENT_PORT:-8080}
+target/release/carga --conjunto piloto --concorrencia 5 --saida evidence/explorar/c5 --agente http://127.0.0.1:${AGENT_PORT:-8080}
 ```
 
 Saída esperada: `"por_status": {"ok": 5}`, com a duração total em torno de 4 s. *Medido na E10* em `evidence/e10/smoke-c5`.

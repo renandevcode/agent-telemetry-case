@@ -1,0 +1,29 @@
+[package]
+name = "carga"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+# Ferramentas de medição, no lugar dos scripts Python da E6–E9. Dois binários:
+#   carga    driver de carga (executor): envia as tarefas ao agente e grava tarefas.jsonl
+#   alertas  ferramenta dos alertas: valida as regras, confere com o Grafana e lista os estados
+[[bin]]
+name = "carga"
+path = "src/bin/carga.rs"
+
+[[bin]]
+name = "alertas"
+path = "src/bin/alertas.rs"
+
+[dependencies]
+# Mesma versão e mesmos recursos do crate agent, para não duplicar a pilha HTTP.
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls"] }
+serde.workspace = true
+serde_json.workspace = true
+# Lê o arquivo de alertas (YAML). Única dependência nova deste crate.
+serde_yaml = "0.9"
+tokio = { workspace = true, features = ["sync"] }
+uuid = { version = "1.29.3", features = ["v4"] }
+
+[dev-dependencies]
+axum.workspace = true

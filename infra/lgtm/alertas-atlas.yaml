@@ -1,6 +1,12 @@
 # Alertas do agente de CRM (E9). Provisionamento do Grafana: montado somente leitura no
-# serviço lgtm (ver compose.yaml) e aplicado também pela API (carga/alertas_e9.py --aplicar).
-# Fonte dos limiares: docs/slo.md. Os três alertas usam só métricas já exportadas pelo agente.
+# serviço lgtm (ver compose.yaml) e aplicado também pela API (cargo run -p carga --bin alertas -- --aplicar).
+# A3 recalibrado sobre respostas finais (evidence/e8): B1 54/99 = 54,5%,
+# A2 2/100 = 2%, A3 0/25 = 0%. O limiar de 10% separa as variantes medidas.
+# Amostras curtas calibram a proposta; não demonstram conformidade prolongada.
+# Zero tráfego ou série ausente fica NoData; volume positivo abaixo do mínimo fica normal.
+# A1 usa conclusões duráveis + resultados reconciliados como desconhecidos.
+# As razões usam términos na janela, não a coorte de aceitação de 28 dias
+# consultável com agent --resumo-tarefas; métricas podem perder incrementos numa queda.
 apiVersion: 1
 groups:
   - orgId: 1
@@ -9,7 +15,7 @@ groups:
     interval: 1m
     rules:
       - uid: atlas-a1-falha-tarefa
-        title: "A1: falha de tarefa acima do orçamento (burn rate)"
+        title: "A1: falhas e resultados desconhecidos acima do orçamento"
         condition: C
         data:
           - refId: A
@@ -17,7 +23,7 @@ groups:
             datasourceUid: prometheus
             model:
               refId: A
-              expr: '(sum(increase(atlas_tarefa_total{job="agent",task_status!="ok"}[1h])) / sum(increase(atlas_tarefa_total{job="agent"}[1h]))) > 0.144 and (sum(increase(atlas_tarefa_total{job="agent",task_status!="ok"}[5m])) / sum(increase(atlas_tarefa_total{job="agent"}[5m]))) > 0.144 and on() (sum(increase(atlas_tarefa_total{job="agent"}[1h])) >= 20)'
+              expr: '((sum(increase(atlas_tarefa_finalizadas_total{job="agent",task_status!~"ok|usuario_invalido"}[1h])) + sum(increase(atlas_tarefa_resultados_desconhecidos_total{job="agent"}[1h]))) / (sum(increase(atlas_tarefa_finalizadas_total{job="agent",task_status!="usuario_invalido"}[1h])) + sum(increase(atlas_tarefa_resultados_desconhecidos_total{job="agent"}[1h]))) > bool 0.144) * ((sum(increase(atlas_tarefa_finalizadas_total{job="agent",task_status!~"ok|usuario_invalido"}[5m])) + sum(increase(atlas_tarefa_resultados_desconhecidos_total{job="agent"}[5m]))) / (sum(increase(atlas_tarefa_finalizadas_total{job="agent",task_status!="usuario_invalido"}[5m])) + sum(increase(atlas_tarefa_resultados_desconhecidos_total{job="agent"}[5m]))) > bool 0.144) * ((sum(increase(atlas_tarefa_finalizadas_total{job="agent",task_status!="usuario_invalido"}[1h])) + sum(increase(atlas_tarefa_resultados_desconhecidos_total{job="agent"}[1h]))) >= bool 20) and on() ((sum(increase(atlas_tarefa_finalizadas_total{job="agent",task_status!="usuario_invalido"}[5m])) + sum(increase(atlas_tarefa_resultados_desconhecidos_total{job="agent"}[5m]))) > 0)'
               intervalMs: 1000
               maxDataPoints: 43200
           - refId: B
@@ -39,15 +45,16 @@ groups:
                   operator: {type: and}
                   query: {params: [B]}
                   reducer: {type: last}
-        noDataState: OK
+        noDataState: NoData
         execErrState: Error
         for: 5m
         labels:
           severidade: critica
           slo: sucesso-tarefa
+          dono: plantao-operacao
         annotations:
-          summary: "Mais de 14,4% das tarefas falharam na última hora e nos últimos 5 minutos (orçamento de 28 dias gasto em ritmo de 2% por hora)."
-          runbook: "1) Veja em Tempo o task.status e o llm.erro_categoria das tarefas com falha. 2) Se for falha_dependencia com llm.http_status 503 ou saldo: confira /credits e a conta do provedor. 3) Se for busca: confira search-api e OpenFGA (docker compose ps; não recrie o lgtm)."
+          summary: "Mais de 14,4% dos términos confirmados ou reconciliados são falhas ou resultados desconhecidos na última hora e nos últimos 5 minutos (burn rate 14,4 para objetivo de 99%)."
+          runbook: "1) Consulte agent --resumo-tarefas e agent --consultar-tarefa UUID para distinguir falha confirmada de resultado desconhecido; uma interrupção não comprova falha do modelo. Veja também task.status e llm.erro_categoria no Tempo. 2) Se for falha_dependencia com llm.http_status 503 ou saldo: confira /credits e a conta do provedor. 3) Se for busca: confira search-api e OpenFGA (docker compose ps; não recrie o lgtm)."
 
       - uid: atlas-a2-latencia-p95
         title: "A2: p95 da tarefa acima de 6 s"
@@ -58,7 +65,7 @@ groups:
             datasourceUid: prometheus
             model:
               refId: A
-              expr: 'histogram_quantile(0.95, sum by (le) (rate(atlas_tarefa_duracao_seconds_bucket{job="agent",task_status="ok"}[10m]))) > 6 and on() (sum(increase(atlas_tarefa_total{job="agent",task_status="ok"}[10m])) >= 5)'
+              expr: '(histogram_quantile(0.95, sum by (le) (rate(atlas_tarefa_duracao_seconds_bucket{job="agent",ops_category="task",task_status="ok"}[10m]))) > bool 6) * (sum(increase(atlas_tarefa_duracao_seconds_count{job="agent",ops_category="task",task_status="ok"}[10m])) >= bool 5) and on() (sum(increase(atlas_tarefa_duracao_seconds_count{job="agent",ops_category="task",task_status="ok"}[10m])) > 0)'
               intervalMs: 1000
               maxDataPoints: 43200
           - refId: B
@@ -80,18 +87,19 @@ groups:
                   operator: {type: and}
                   query: {params: [B]}
                   reducer: {type: last}
-        noDataState: OK
+        noDataState: NoData
         execErrState: Error
         for: 10m
         labels:
           severidade: aviso
           slo: latencia-p95
+          dono: dono-agente
         annotations:
-          summary: "p95 da duração de tarefa com sucesso acima de 6 s por 10 minutos."
+          summary: "p95 da duração do executor, entre tarefas com sucesso, acima de 6 s por 10 minutos. Diagnóstico operacional; a fração de aceitas com sucesso em até 6 s é consultada em agent --resumo-tarefas e inclui falhas e resultados desconhecidos no denominador."
           runbook: "1) Veja atlas.llm.duracao e atlas.busca.duracao no Prometheus: o gargalo é o modelo ou a busca? 2) Se for o modelo, confira a fila do provedor e o finish_reason (respostas longas aumentam a latência). 3) Se for a busca, confira o pool do banco (atlas.db.duracao) e o OpenFGA."
 
       - uid: atlas-a3-respostas-truncadas
-        title: "A3: chamadas ao modelo truncadas acima de 10%"
+        title: "A3: respostas finais truncadas acima de 10%"
         condition: C
         data:
           - refId: A
@@ -99,7 +107,7 @@ groups:
             datasourceUid: prometheus
             model:
               refId: A
-              expr: '(sum(increase(atlas_llm_finalizacao_total{job="agent",llm_finish_reason="length"}[10m])) / sum(increase(atlas_llm_finalizacao_total{job="agent"}[10m]))) > 0.10 and on() (sum(increase(atlas_llm_finalizacao_total{job="agent"}[10m])) >= 10)'
+              expr: '(sum(increase(atlas_resposta_final_total{job="agent",llm_finish_reason="length"}[10m])) / sum(increase(atlas_resposta_final_total{job="agent"}[10m])) > bool 0.10) * (sum(increase(atlas_resposta_final_total{job="agent"}[10m])) >= bool 10) and on() (sum(increase(atlas_resposta_final_total{job="agent"}[10m])) > 0)'
               intervalMs: 1000
               maxDataPoints: 43200
           - refId: B
@@ -121,12 +129,13 @@ groups:
                   operator: {type: and}
                   query: {params: [B]}
                   reducer: {type: last}
-        noDataState: OK
+        noDataState: NoData
         execErrState: Error
         for: 5m
         labels:
           severidade: aviso
           slo: completude
+          dono: dono-prompt
         annotations:
-          summary: "Mais de 10% das chamadas ao modelo terminaram por limite de tokens (finish_reason=length) nos últimos 10 minutos."
+          summary: "Mais de 10% das respostas finais terminaram por limite de tokens (finish_reason=length) nos últimos 10 minutos."
           runbook: "1) Confirme o prompt do sistema em uso (imagem e commit) e compare com a última versão aceita (A2 ou A3). 2) Se a instrução de resposta curta sumiu ou mudou, restaure e reimplante só o agente (docker compose up -d --no-deps agent). 3) Verifique AGENT_MAX_TOKENS antes de aumentar o limite: aumentar muda custo e latência."

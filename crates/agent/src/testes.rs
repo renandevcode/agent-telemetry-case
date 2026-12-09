@@ -34,7 +34,7 @@ pub(crate) fn usuario() -> Uuid {
     Uuid::from_u128(7)
 }
 
-async fn sobe(app: Router) -> String {
+pub(crate) async fn sobe(app: Router) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.expect("porta local");
     let endereco = listener.local_addr().expect("endereço local");
     tokio::spawn(async move {
@@ -78,8 +78,8 @@ fn chamada(id: &str, args: Value) -> Value {
     json!({"id": id, "type": "function", "function": {"name": "search_records", "arguments": args.to_string()}})
 }
 
-fn resposta_com(mensagem: Value, usa_uso: bool, id: usize) -> Response {
-    let mut corpo = json!({"id": format!("gen-teste-{id}"), "choices": [{"message": mensagem}]});
+fn resposta_com(mensagem: Value, usa_uso: bool, id: usize, motivo: &str) -> Response {
+    let mut corpo = json!({"id": format!("gen-teste-{id}"), "choices": [{"message": mensagem, "finish_reason": motivo}]});
     if usa_uso {
         corpo["usage"] = json!({
             "prompt_tokens": 100,
@@ -135,7 +135,9 @@ async fn modelo_falso(Json(corpo): Json<Value>) -> Response {
                     .as_str()
                     .is_some_and(|c| c.contains("\"registros\":[]"))
             });
-        let texto = if sem_registros {
+        let texto = if pergunta.contains("MARCADOR") {
+            "MARCA-RESPOSTA-4f8a"
+        } else if sem_registros {
             "nenhum registro"
         } else {
             "resposta final"
@@ -158,7 +160,14 @@ async fn modelo_falso(Json(corpo): Json<Value>) -> Response {
     } else {
         json!({"role": "assistant", "content": null, "tool_calls": [chamada(&id_base, json!({"texto": "proposta"}))]})
     };
-    resposta_com(mensagem, usa_uso, n)
+    let motivo = if mensagem["tool_calls"].is_array() {
+        "tool_calls"
+    } else if pergunta.contains("TRUNCADA") {
+        "length"
+    } else {
+        "stop"
+    };
+    resposta_com(mensagem, usa_uso, n, motivo)
 }
 
 // Busca falsa: o usuário nil não existe no CRM (403); "zzz_inexistente" não traz registros.
@@ -215,6 +224,7 @@ pub(crate) async fn estado_com(
     let mut config = config_de_teste(&format!("{modelo}/api/v1"), busca);
     ajustar(&mut config);
     Estado {
+        registro: None,
         http: reqwest::Client::new(),
         config,
     }

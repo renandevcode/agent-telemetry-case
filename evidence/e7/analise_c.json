@@ -1,5 +1,12 @@
 {
  "n_chamadas": 122,
+ "metodos": {
+  "p50": "mediana convencional",
+  "p95": "posto mais próximo: ceil(0.95*n)"
+ },
+ "classificacao_chamada": "heurística: existe tool.search_records posterior à chamada; não é finish_reason",
+ "truncamento_confirmado": null,
+ "finish_reason_ausente_chamadas": 122,
  "regressao_todas": {
   "n": 122,
   "so_saida": {
@@ -66,7 +73,7 @@
    "entrada_media": 3567.3,
    "custo_total": 0.01448034,
    "custo_saida_fracao": 0.1586,
-   "truncadas": 0
+   "atingiram_teto_512": 0
   },
   "resposta_final": {
    "n": 50,
@@ -76,10 +83,10 @@
    "entrada_media": 4713.0,
    "custo_total": 0.02230284,
    "custo_saida_fracao": 0.4021,
-   "truncadas": 28
+   "atingiram_teto_512": 28
   }
  },
- "resposta_final_truncada_fracao": 0.56,
+ "resposta_final_atingiu_teto_fracao": 0.56,
  "cache_primeira_chamada": {
   "base-c1": {
    "n": 25,
@@ -161,12 +168,12 @@
   }
  },
  "a2_cenario": {
-  "respostas_finais_nao_cortadas_n": 22,
-  "saida_p50": 7,
+  "respostas_finais_abaixo_teto_n": 22,
+  "saida_p50": 6.5,
   "saida_p95": 163,
   "saida_max": 273,
-  "cortadas_n": 28,
+  "atingiram_teto_n": 28,
   "ms_por_token_saida_regressao": 4.2,
-  "nota": "Estimativa, NÃO medida: supõe que as cortadas, com resposta curta, ficariam no tamanho das finais não cortadas (mediana). Só um experimento real com o modelo confirma."
+  "nota": "Estimativa, NÃO medida: supõe que as chamadas no teto, com resposta curta, ficariam no tamanho das finais abaixo do teto (mediana). E6 não guardou finish_reason: atingir 512 tokens não comprova truncamento. Só experimento real confirma."
  }
 }

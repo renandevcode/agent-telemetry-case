@@ -1,6 +1,6 @@
 # Consultas para a demo
 
-Todas foram rodadas na instalação limpa (ver `evidence/e10/instalacao/tempos.log`), em 02/12/2026.
+Consultas revisadas em 08/12/2026. Resultados antigos explicitamente indicados vêm da instalação limpa de 02/12 (`evidence/e10/instalacao/tempos.log`) e não são medições da versão atual.
 Abra o Grafana em `http://127.0.0.1:3000`, em **Explore**. Fontes padrão: `prometheus`, `loki`, `tempo`.
 O `trace_id` de cada tarefa sai de `carga/demo.sh`.
 
@@ -39,11 +39,10 @@ e, para ver cada checagem no OpenFGA:
 ## 4. Tarefas por resultado (Prometheus, PromQL)
 
 ```
-sum by (task_status) (increase(atlas_tarefa_total{job="agent"}[30m]))
+sum by (task_status) (increase(atlas_tarefa_finalizadas_total{job="agent"}[30m]))
 ```
 
-Os status já aparecem com valor 0 no arranque (`ok`, `falha_dependencia`, `timeout_total`, ...). Sem isso, a primeira
-falha de cada processo não entrava no `increase()` (ver `docs/slo.md`).
+Conclusões confirmadas no registro durável, por resultado. Consulte também `sum(increase(atlas_tarefa_resultados_desconhecidos_total{job="agent"}[30m]))`. Contadores podem perder incrementos antes da exportação; a coorte de referência é `agent --resumo-tarefas`, não essa janela operacional.
 
 ## 5. Latência p95 das tarefas com sucesso (Prometheus, PromQL)
 
@@ -51,18 +50,16 @@ falha de cada processo não entrava no `increase()` (ver `docs/slo.md`).
 histogram_quantile(0.95, sum by (le) (rate(atlas_tarefa_duracao_seconds_bucket{job="agent",task_status="ok"}[10m])))
 ```
 
-Esta é a expressão do alerta A2 sem o limite. Depois do smoke test (10 tarefas), o valor medido foi **9,25 s**,
-e ele volta a vazio quando não há tarefas na janela de 10 minutos.
+Esta é a expressão operacional do A2 sem o limite e o mínimo de volume. Mede o executor entre sucessos; não inclui falhas no denominador. O valor histórico de 9,25 s usava os buckets antigos. Os buckets atuais incluem exatamente 6 s. Sem tráfego, não há percentil válido.
 
 ## 6. Respostas cortadas (Prometheus, PromQL)
 
 ```
-sum(increase(atlas_llm_finalizacao_total{job="agent",llm_finish_reason="length"}[10m]))
-  / sum(increase(atlas_llm_finalizacao_total{job="agent"}[10m]))
+sum(increase(atlas_resposta_final_total{job="agent",llm_finish_reason="length"}[10m]))
+  / sum(increase(atlas_resposta_final_total{job="agent"}[10m]))
 ```
 
-Esta é a expressão do alerta A3. Na instalação limpa, sem respostas cortadas, o resultado foi vazio.
-Com a variante B1 da E8, o valor ficou entre 0,20 e 0,24 (ver `docs/slo.md`).
+Razão de respostas finais terminadas por limite, usada pelo A3 com mínimo de 10 finais e limiar de 10%. Contagens históricas: B1 54/99, A2 2/100, A3 0/25. O proxy antigo sobre todas as chamadas ao modelo tinha outro denominador; não use seus 20–24% como calibração da regra atual. Sem tráfego, o estado é NoData.
 
 ## 7. Log de uma tarefa (Loki, LogQL)
 
@@ -76,7 +73,7 @@ Resultado medido: 1 linha de log com o mesmo `trace_id` do trace.
 
 No Grafana: **Alerting → Alert rules → pasta `Atlas`**. São três regras (A1, A2 e A3), no grupo `atlas-slo`,
 carregadas do arquivo de provisionamento montado (`infra/lgtm/alertas-atlas.yaml`).
-Na instalação limpa as três estavam em **inactive**, sem tráfego que as disparasse.
+O estado atual sem tráfego é **NoData**; isso não comprova saúde da cadeia de exportação. A evidência de estados e disparos da E9 corresponde às regras e métricas daquela execução.
 
 Para mostrar um Firing de verdade, a receita medida na E9 é: parar `search-api` (`docker compose stop search-api`,
 sem recriar), rodar 25 tarefas com c=5 e esperar os 5 minutos do `for`. O gasto foi de US$ 0,0008.

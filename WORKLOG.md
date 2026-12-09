@@ -1,6 +1,98 @@
 # WORKLOG
 
-Atualizado em 27/11/2026. Plano de referência: `Plano_Desenvolvimento_Case_Atlas.md` (v1.3).
+Revisão técnica iniciada em 08/12/2026. Plano de referência: `Plano_Desenvolvimento_Case_Atlas.md` (v1.6).
+
+## Revisão para publicação — 08/12/2026
+
+Renan autorizou revisar, criar commits no padrão existente e fazer push da branch `e10`.
+Separação: fronteira de telemetria; operação/registro durável; executor; análises; documentação e evidências.
+Conferidos os hashes dos arquivos da validação integrada (103 testes locais, 23 integrados e repetição OTLP).
+A varredura dos 67 arquivos candidatos não encontrou valores secretos locais ou padrões de credencial;
+`.env` continua ignorado, e PDFs/exportações gerados foram explicitamente ignorados sem apagar os arquivos.
+Fmt, Compose, diff-check e ShellCheck conferidos. Dois avisos de portabilidade de `tr` no runner da E8
+foram corrigidos para as classes POSIX; ShellCheck passou depois do ajuste. Nenhuma nova chamada paga,
+reinício de serviço ou execução de carga nesta revisão. Cold start final adiado a pedido de Renan;
+os 450,16 s permanecem evidência da versão anterior. Relatório cancelado pelo usuário e não criado.
+
+## Complemento da telemetria — aba principal, 08/12/2026
+
+Escopo desta frente autorizado por Renan após a discussão das lacunas. As outras abas cuidam dos
+analisadores e do gerador de carga; os resultados abaixo não atestam a integração dessas frentes.
+
+- [x] Registro operacional persistente no PostgreSQL, sem pergunta, resposta, usuário ou conteúdo do CRM.
+  A migração `0002_agent_task_runs.sql` é aditiva. O agente exige o esquema na inicialização,
+  verifica o banco em `/ready` e só executa o modelo após confirmar aceitação. Conclusão não
+  confirmada retorna 503 com `resultado_servidor_confirmado=false`, sem afirmar que o modelo falhou.
+- [x] Reconciliação a cada 5 s: tarefas sem conclusão após deadline + 5 s ficam com resultado e
+  consumo desconhecidos, não com sucesso ou custo zero. Outra instância não invalida tarefas
+  ainda no prazo. Consulta por `request_id` permite múltiplas execuções e não implementa idempotência.
+- [x] Coorte consultável com `agent --resumo-tarefas`: aceitas nos últimos 28 dias, consolidadas
+  após o prazo de cada tarefa, mesmo quando terminam cedo; usuários rejeitados ficam explicitamente
+  excluídos. Falhas e desconhecidos entram no denominador. Sucesso e sucesso em até 6 s usam
+  conclusão persistida, não recebimento pelo cliente nem correção semântica. Sem tráfego, frações null.
+  Limpeza horária somente de registros operacionais finalizados com mais de 35 dias.
+- [x] Contadores distintos para aceitação/conclusão confirmadas, handlers ativos e encerramento sem
+  confirmação; histograma da aceitação à conclusão separado da duração histórica do executor.
+  Incrementos em memória podem se perder numa queda; a tabela é a referência para auditoria.
+- [x] Cobertura de consumo por campo e tentativa, inclusive erro e cancelamento. Zero é conhecido;
+  ausência não é zero. Custo negativo e overflow ficam indisponíveis. Sem novos rótulos com IDs.
+- [x] A1 inclui conclusões duráveis e desconhecidos reconciliados; continua diagnóstico por janela,
+  não cálculo exato da coorte. A2 mantém p95 do executor entre sucessos e explicita a distinção.
+  Retenção do Tempo fixada em 336 h nos dois componentes pelos parâmetros do binário da imagem
+  `grafana/otel-lgtm:0.41.2` (já era o padrão); validada com `--config.verify=true`.
+- [x] Validação local: `cargo test --locked --offline -p agent -p telemetry`: **47 aprovados,
+  7 ignorados**, sem falhas. Três testes ignorados do registro foram depois executados num
+  PostgreSQL 16.16 temporário com tmpfs e porta local aleatória: **3 aprovados** (interrupção,
+  reconciliação após reinício simulado e persistência HTTP sem conteúdo). Modelo simulado,
+  sem chave paga; contêiner temporário removido, nenhum volume persistente utilizado.
+  A primeira compilação encontrou colisão do nome do helper `post`; a execução seguinte encontrou
+  comparação JSON de inteiro com float no teste. Ambos corrigidos antes da aprovação final.
+- [x] `cargo clippy --locked --offline -p agent -p telemetry --all-targets -- -D warnings`,
+  formatação dos arquivos desta frente, `docker compose config --quiet` e `git diff --check` passaram.
+  Promtool da imagem fixada: A1 passou com sucesso, falha, somente desconhecidos, baixo volume e
+  ausência de tráfego (NoData). Fixtures temporárias removidas; nenhuma regra aplicada ao Grafana.
+- [x] Integração das três frentes concluída abaixo: o executor respeita `resultado_servidor_confirmado=false`; imagem e migração aplicadas e sinais verificados. Na validação isolada acima ainda não havia reinício; a integração seguinte atualizou os serviços, sem chamadas pagas ou commit.
+
+SQLx 0.9.1 já era dependência de teste do agente e passou a dependência de execução; nenhuma nova
+biblioteca ou versão foi introduzida. Modelo, provedor e parâmetros de inferência foram preservados.
+
+### Integração e prova de persistência concluídas — 08/12/2026
+
+- **Análises:** recebida a revisão das dez análises e seis agregados; os cinco testes de regressão passaram novamente. p50 usa mediana convencional, p95 posto mais próximo, médias de banco ponderam chamadas e retries aninhados não são subtraídos novamente. Tabelas de etapas e B1/A2 atualizadas; população completa separada por concorrência, seleção pareada com seus limites e consumo parcial de falhas identificados. A frente responsável conferiu 131 arquivos brutos por SHA-256; nesta integração nenhum arquivo bruto foi regravado.
+- **Junção do executor com o registro:** 503 com `resultado_servidor_confirmado=false` conserva status HTTP e consumo conhecido, mas entra como resultado desconhecido e pendente de reconciliação. Servidores antigos sem o campo continuam aceitos; campo explicitamente inválido não confirma resultado. Teste local cobre o novo contrato. O CLI foi executado com PostgreSQL real e HTTP simulado: 1 sucesso, 2 desconhecidos (confirmação ausente e resposta perdida), cobertura parcial e segunda execução bloqueada sem sobrescrever arquivos ou reenviar pedidos.
+- **Verificação conjunta:** Cargo workspace offline/locked: **103 aprovados, 25 ignorados**. Clippy workspace/all-targets `-D warnings`, fmt, ShellCheck, Bash, Compose e diff-check passaram. Promtool da imagem fixada: **14 cenários** de A1/A2/A3 passaram, incluindo desconhecidos, baixo volume e NoData.
+- **Aplicação:** imagens runtime e tests construídas; `seed verify` aplicou a migração 2 e verificou os 50 usuários, sem divergências CRM/regra/OpenFGA. Busca e agente atualizados nessa ordem e saudáveis. CLI de coorte sem aceitações retorna frações null; consulta de UUID inexistente retorna lista vazia.
+- **Integração real sem modelo pago:** **23 aprovados** (4 agente/registro/privacidade, 14 busca, 4 seed, 1 OTLP em processo separado). O teste OTLP agora cobre HTTP com registro durável, árvore distribuída e nomes/atributos novos no Prometheus, além do log correlacionado no Loki. Modelo simulado localmente, sem chave real nem saída de rede no serviço tests.
+- **Falha de persistência encontrada e corrigida:** a primeira recriação perdeu o trace de teste `348651e26da509ce7c7157cd0c051ed6`. Só persistir `/data` não cobria o live-store do Tempo 3 em `/var/tempo`; os caminhos foram confirmados no `/status/config` da imagem e na [documentação oficial do Tempo](https://grafana.com/docs/tempo/latest/set-up-for-tracing/setup-tempo/deploy/locally/linux/). Acrescentado `tempodata:/var/tempo` e ampliada a migração conservadora. Cópia real dos **288 arquivos** de `/var/tempo` para o volume: conteúdo idêntico por SHA-256. O helper reconhece os dois volumes depois de migrar e não para o serviço novamente.
+- **Prova após a correção:** teste OTLP repetido e aprovado, sem falhas de exportação nos contadores do processo de teste. Em seguida, recriação forçada e controlada do LGTM: o mesmo trace distribuído `6868c5c4db0c01aa191f2655e4303a24`, a métrica no mesmo instante (1 conclusão ok) e os logs no mesmo intervalo (2 controles) continuaram consultáveis e iguais. Esse trace usa modelo simulado; não é medição do provedor nem promessa de recuperação após queda de energia. O trace perdido na reprodução inicial não foi recuperado.
+- **Alertas:** três regras no Grafana iguais ao YAML, zero divergências após recriação. Contato Slack existente identificado sem expor seu segredo. Silêncio temporário global criado para a validação, preservado no volume, com expiração automática em **09/12/2026 03:05:16 UTC** (09/12 00:05:16 BRT). Nenhuma chamada de envio ao Slack foi executada.
+- **Espaço:** limpeza já autorizada de cache de builds não utilizado recuperou 82,89 MB; após testes/Clippy/CLI, `cargo clean --profile dev` removeu 4,2 GiB deste projeto. Código, evidências, imagens e volumes preservados. Binários temporários, logs de execução e contêiner de teste removidos ao encerrar; resumo numérico e hashes em `evidence/integracao-20261208/complemento.json`.
+- **Limites:** instalação isolada de 450,16 s em `validacao.json` pertence à versão anterior ao registro durável e ao segundo volume; não foi reexecutada como cold start desta versão. A evidência E9 histórica não foi reescrita como se validasse as regras novas. Relatório final, nova demo paga, revisão de qualidade de domínio e ensaio de apresentação continuam para as próximas etapas. Nenhum commit, push ou alteração de modelo/provedor/parâmetros de inferência nesta integração.
+
+## Plano de fechamento técnico — 08/12/2026
+
+Escopo autorizado por Renan: corrigir código e infraestrutura e validar a entrega técnica; deixar relatório e apresentação para depois. O checklist histórico abaixo conserva as decisões de cada etapa e não representa sozinho o estado atual. E9 e E10 já têm implementações e evidências nas respectivas seções.
+
+Ordem de execução e critérios de aceite:
+
+- [x] **Números:** corrigir percentis por posto mais próximo em todos os analisadores; regenerar apenas agregados derivados, preservando tarefas, spans e medições brutas; validar casos conhecidos e a comparação B1/A2.
+- [x] **Prontidão:** `/health` mede processo; `/ready` verifica dependências com prazo curto, sem chamar o modelo; a subida espera a busca, o agente e a observabilidade.
+- [x] **Persistência e instalação:** preservar os dados do LGTM existente antes de adicionar volumes; religar a pilha; corrigir o build compartilhado e medir uma instalação isolada sem apagar dados existentes.
+- [x] **Privacidade:** aplicar a lista de atributos no pipeline de exportação, testar a busca real com marcadores e preservar a correlação distribuída; remover textos livres de dependências da telemetria.
+- [x] **Carga e diagnóstico:** uniformizar porta e timeout, correlacionar requisições que perdem resposta, impedir sobrescrita silenciosa de evidências e registrar erros categorizados sem conteúdo.
+- [x] **Observabilidade e operação:** melhorar a resolução dos histogramas; medir respostas finais diretamente; validar as três regras e conferir o destino local sem enviar mensagens externas.
+- [x] **Validação:** suíte Cargo, integração real sem modelo pago, fmt, clippy, scripts e Compose; registrar resultados e limitações no README e neste arquivo.
+
+Condições: preservar mudanças locais já existentes; não alterar modelo, endpoint ou parâmetros de inferência; nenhuma nova chamada paga está autorizada por este pedido. Falhas antigas cujo trace se perdeu permanecem como causa desconhecida. Não enviar avisos ao Slack. Relatório, justificativa pessoal das horas, revisão de domínio por Renan e ensaio da apresentação ficam fora desta execução.
+
+### Contexto conferido antes das implementações
+
+- Git: checkout `e10`, HEAD `6b9a2b3`; `origin/main` local aponta para `9f54132` (referência armazenada, sem fetch). O desenvolvimento recente inclui a migração do executor/alertas para Rust. Preservadas as mudanças locais que removem `usuario_hash` e `sha2` do executor; `REPORT.pdf` e `evidence/demo` já estavam fora do índice. Não fazer merge, reset ou push nesta revisão.
+- Regras preservadas: OpenFGA decide cada candidato ao vivo, checks sequenciais sem cache e sem pré-filtro de permissões em SQL; cursor HMAC por usuário/filtros, sem expiração; dados imutáveis; prompt A3 e limites de inferência mantidos. B1/A2 são versões históricas medidas e não serão reexecutadas ou alteradas.
+- Correção da auditoria inicial: a E10 já resolveu a instabilidade de sondas (`13cda8d`) e explicou as janelas de revisão sem rodada. Não são pendências abertas.
+- **Diagnóstico recuperado da demo atual:** traces `ce448f934264a36e967e3e9fe73abe30` e `ed4fd90b4d00ac6add5f3aeb543920d4` têm `llm.outcome=ok`; cada tarefa tem três tentativas de busca, todas com `busca.resultado=falha_autorizacao` e `openfga.check` com erro. Portanto, o 503 vem da busca, não do provedor LLM. Isto corrige a atribuição registrada ao fim deste arquivo e no PDF, que será revisado depois.
+- API OpenFGA local após religar os serviços: `/healthz` 200; store configurada na busca retorna 404 `store_id_not_found`; modelo configurado retorna 400 `authorization_model_not_found`. Existe outra store `case-atlas`. IDs do contêiner coincidem com o `.env` local: a configuração está obsoleta em relação ao banco atual. Corrigir sincronização de IDs e verificar existência do modelo em `/ready`; health HTTP do OpenFGA sozinho não basta.
+- Disco observado: 96%, cerca de 11 GB livres. Não limpar caches, imagens ou volumes sem autorização. Preferir validação incremental e reservar instalação isolada para quando houver espaço comprovado.
 
 ## Checklist
 
@@ -1395,3 +1487,22 @@ Todos os passos, com o log bruto em `evidence/e10/instalacao/tempos.log`:
 - **Risco da troca de compose:** o arquivo da pilha ativa passou a ter `GRAFANA_PORT`. Um `docker compose up` sem
   `--no-deps` vai recriar o `lgtm` (sem volume de dados). Não rodar `up` ali sem `--no-deps`.
 - **Gasto da E10b:** US$ 0. A pilha não foi reiniciada.
+
+## 07/12/2026: driver e alertas migrados para Rust
+
+- **Decisão:** o executor (`carga/carga.py`) e a ferramenta de alertas (`carga/alertas_e9.py`) viraram o crate `crates/carga`, com os binários `carga` e `alertas`. Motivo: o plano prefere Rust no executor e no gerador, e o projeto não tinha justificativa para o Python ali.
+- **Verificado sem gasto:** o `carga` e o `carga.py` rodaram contra um agente falso (fora do repositório, sem modelo). Os registros batem campo a campo, exceto tempo e `trace_id`, e o hash do usuário é igual. Na falha (agente fora do ar), os dois gravam `falha_transporte`. O `alertas --conferir` em Rust e em Python dá zero divergências no Grafana.
+- **Validação de alertas:** a consulta de intervalo foi dividida em blocos de 5 mil pontos, porque o Prometheus recusa mais de 11 mil. **Limitação:** o Prometheus perdeu o histórico quando o `lgtm` foi recriado nesta sessão, então a validação atual não reproduz a janela de 28/11 (dá zero pontos). O arquivo `evidence/e9/validacao-alertas.json` não foi tocado.
+- **Mantidos em Python:** análises (`carga/*.py`), `uso_chave.py` e `etapas_e8.py`. O `revisao_e8.py` ficou com cópias das duas funções que usava do driver.
+- **Não executado:** `carga/demo.sh` e `carga/rodada_e8.sh` foram alterados para o binário Rust, mas não rodaram: fazem chamadas pagas ao modelo, e não há autorização registrada para isso.
+
+### Autorização: demo com modelo real (07/12/2026)
+
+- **Quem autorizou:** Renan, na conversa de 07/12/2026, com a frase "sim faça os 3" depois da proposta de orçamento.
+- **Modelo:** `mistralai/mistral-small-2603`.
+- **Endpoint:** OpenRouter, provedor fixado `mistral/zdr`, sem fallback (o código já fixa esses parâmetros).
+- **O que roda:** `carga/demo.sh`, 3 tarefas sintéticas do conjunto `demo`, uma de cada vez. Gasto medido em execuções anteriores: US$ 0,00015.
+- **Orçamento:** US$ 0,05 para esta rodada.
+- **Limite:** o teto de crédito configurado por Renan na própria chave do OpenRouter.
+- **Execução (07/12/2026, 07:21 UTC):** rodada única, por Renan com `! AGENT_PORT=8090 carga/demo.sh`. Resultado: 1 `ok`, 2 `falha_dependencia` (HTTP 503 do provedor, com 2 retentativas cada, 1 chamada ao modelo por tarefa). Gasto informado pelo provedor: cerca de US$ 0,00021, dentro do orçamento. Registros em `evidence/demo/tarefas.jsonl`. Os traces das falhas são `d68ffaf8c4ae5257ba8b202ebc97454b` e `1851b1ef507e4f50cf6c31d967bbca3c`.
+- **Causa das falhas:** não confirmada. Os dois 503 são do provedor, mas o campo de categoria do erro no trace não foi lido ainda. A hipótese é indisponibilidade transitória, que é o mesmo padrão das falhas da B1, ainda sem causa registrada.

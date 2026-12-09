@@ -242,6 +242,8 @@ async fn marcadores_sensiveis_nao_saem_em_nenhum_sinal() {
         "MARCA-FILTRO-5c2d",
         "ERRO500-5c2d",
         "MARCA-CRM-8e4f",
+        "MARCA-RESPOSTA-4f8a",
+        "00000000-0000-0000-0000-000000000002",
         "MARCA-ERRO-BUSCA-1a2b",
         "MARCA-ERRO-MODELO-3d7c",
     ] {
@@ -250,6 +252,7 @@ async fn marcadores_sensiveis_nao_saem_em_nenhum_sinal() {
             "marcador {marcador} saiu na telemetria"
         );
     }
+    assert!(!texto.contains(&usuario().to_string()));
 
     let fora = captura.chaves_fora_da_lista();
     assert!(
@@ -263,10 +266,115 @@ async fn marcadores_sensiveis_nao_saem_em_nenhum_sinal() {
 #[tokio::test]
 async fn varredura_acha_marcador_controle_exportado() {
     let _trava = trava().await;
-    let (captura, _guarda) = Captura::iniciar();
+    let (captura, _guarda) = Captura::iniciar_sem_filtro();
     tracing::info_span!("teste.controle", "controle" = "MARCA-CONTROLE-6f0e")
         .in_scope(|| tracing::info!(controle = "MARCA-CONTROLE-6f0e", "controle"));
     assert!(captura.texto_exportado().contains("MARCA-CONTROLE-6f0e"));
+}
+
+#[tokio::test]
+async fn fronteira_de_exportacao_bloqueia_atributos_e_logs_fora_do_contrato() {
+    use opentelemetry::{KeyValue, global};
+    let _trava = trava().await;
+    let (captura, _guarda) = Captura::iniciar();
+    tracing::info_span!(
+        "teste.fronteira",
+        "task.status" = "ok",
+        "otel.name" = "MARCA-NOME-LIVRE",
+        "otel.status_description" = "MARCA-ERRO-LIVRE",
+        "question" = "MARCA-DADO-PROIBIDO"
+    )
+    .in_scope(|| {
+        tracing::info!(question = "MARCA-DADO-PROIBIDO", "tarefa concluída");
+        tracing::info!("MARCA-MENSAGEM-LIVRE");
+        tracing::info!("tarefa concluída");
+    });
+    global::meter("teste")
+        .u64_counter("atlas.teste.privacidade")
+        .build()
+        .add(
+            1,
+            &[
+                KeyValue::new("question", "MARCA-DADO-PROIBIDO"),
+                KeyValue::new("task.status", "ok"),
+            ],
+        );
+    let texto = captura.texto_exportado();
+    assert!(!texto.contains("MARCA-DADO-PROIBIDO"));
+    assert!(!texto.contains("MARCA-MENSAGEM-LIVRE"));
+    assert!(!texto.contains("MARCA-NOME-LIVRE"));
+    assert!(!texto.contains("MARCA-ERRO-LIVRE"));
+    assert_eq!(captura.soma("atlas.teste.privacidade", None), 1.0);
+    let logs = captura.logs.get_emitted_logs().expect("logs");
+    assert_eq!(logs.len(), 1, "só o evento dentro do contrato deve sair");
+    assert!(logs[0].record.trace_context().is_some());
+    assert!(captura.chaves_fora_da_lista().is_empty());
+}
+
+#[tokio::test]
+#[ignore = "integração sem modelo pago: requer search-api, PostgreSQL e OpenFGA com seed"]
+async fn privacidade_do_agente_com_busca_real_e_modelo_local() {
+    let _trava = trava().await;
+    let url = std::env::var("SEARCH_API_URL").expect("SEARCH_API_URL");
+    let pool = sqlx::PgPool::connect(&std::env::var("DATABASE_URL").expect("DATABASE_URL"))
+        .await
+        .expect("PostgreSQL");
+    let usuario =
+        crate::isolamento::usuario_do_seed(&pool, "usuario.t01.u01@example.invalid").await;
+    let estado = estado_com(&url, |_| {}).await;
+    let (captura, _guarda) = Captura::iniciar();
+    let pergunta = "TODOS MARCA-PERGUNTA-REAL";
+    let exec = agente::executar(&estado, usuario, pergunta)
+        .instrument(tracing::info_span!("agent.task", "ops.category" = "task"))
+        .await;
+    assert_eq!(exec.status, StatusTarefa::Ok);
+    assert!(
+        !exec.contagem.ids_devolvidos.is_empty(),
+        "precisa receber CRM real"
+    );
+    let texto = captura.texto_exportado();
+    for proibido in [
+        pergunta.to_string(),
+        usuario.to_string(),
+        exec.resposta.expect("resposta final"),
+    ]
+    .into_iter()
+    .chain(exec.contagem.ids_devolvidos.iter().map(ToString::to_string))
+    {
+        assert!(
+            !texto.contains(&proibido),
+            "dado privado exportado pelo agente"
+        );
+    }
+    assert!(captura.chaves_fora_da_lista().is_empty());
+    assert!(!captura.logs.get_emitted_logs().expect("logs").is_empty());
+    // O outro processo é auditado pelo teste privacidade_dos_tres_sinais da search-api.
+}
+
+#[tokio::test]
+async fn contador_final_distingue_truncamento_de_chamadas_intermediarias_e_falhas() {
+    let _trava = trava().await;
+    let (captura, _guarda) = Captura::iniciar();
+    let antes = captura.soma("atlas.resposta.final", None);
+    let truncadas = captura.soma(
+        "atlas.resposta.final",
+        Some(("llm.finish_reason", "length")),
+    );
+    let busca = busca_no_falso().await;
+    let estado = estado_com(&busca, |c| c.espera_base = Duration::from_millis(1)).await;
+    assert_eq!(tarefa(&estado, "TRUNCADA").await.status, StatusTarefa::Ok);
+    assert_eq!(
+        tarefa(&estado, "ERRO400").await.status,
+        StatusTarefa::FalhaDependencia
+    );
+    assert_eq!(captura.soma("atlas.resposta.final", None) - antes, 1.0);
+    assert_eq!(
+        captura.soma(
+            "atlas.resposta.final",
+            Some(("llm.finish_reason", "length"))
+        ) - truncadas,
+        1.0
+    );
 }
 
 #[tokio::test]
@@ -277,11 +385,17 @@ async fn metricas_de_tarefa_tokens_e_custo_conferem_com_o_uso_do_falso() {
     let entrada_antes = captura.soma("atlas.llm.tokens", Some(("llm.token_tipo", "entrada")));
     let saida_antes = captura.soma("atlas.llm.tokens", Some(("llm.token_tipo", "saida")));
     let custo_antes = captura.soma("atlas.llm.custo_usd", None);
+    let finais_antes = captura.soma("atlas.resposta.final", None);
     let busca = busca_no_falso().await;
     let estado = estado_com(&busca, |_| {}).await;
 
     let exec = tarefa(&estado, "Quais propostas?").await;
     assert_eq!(exec.status, StatusTarefa::Ok);
+    assert_eq!(
+        captura.soma("atlas.resposta.final", None) - finais_antes,
+        1.0,
+        "duas chamadas ao modelo produzem uma só resposta final"
+    );
 
     // Duas respostas do falso: 100 e 20 tokens cada, e custo 0,0001 cada.
     assert_eq!(
@@ -310,5 +424,108 @@ async fn metricas_de_tarefa_tokens_e_custo_conferem_com_o_uso_do_falso() {
         nomes
             .iter()
             .any(|(n, k, _)| n == "atlas.llm.duracao" && k == "llm.outcome")
+    );
+}
+
+#[tokio::test]
+async fn cobertura_distingue_zero_ausencia_erro_e_deadline() {
+    let _trava = trava().await;
+    let (captura, _guarda) = Captura::iniciar();
+    let disponiveis = || {
+        captura.soma(
+            "atlas.llm.uso_cobertura",
+            Some(("uso.disponibilidade", "disponivel")),
+        )
+    };
+    let ausentes = || {
+        captura.soma(
+            "atlas.llm.uso_cobertura",
+            Some(("uso.disponibilidade", "indisponivel")),
+        )
+    };
+    let d = disponiveis();
+    let a = ausentes();
+    {
+        // Zero é dado conhecido, enquanto custo ausente permanece indisponível.
+        let mut tentativa = crate::metricas::CoberturaTentativa::nova();
+        tentativa.resultado = "ok";
+        tentativa.uso = crate::openrouter::Uso {
+            tokens_entrada: Some(0),
+            tokens_saida: Some(0),
+            tokens_cache: Some(0),
+            tokens_raciocinio: Some(0),
+            custo: None,
+        };
+    }
+    assert_eq!(disponiveis() - d, 4.0);
+    assert_eq!(ausentes() - a, 1.0);
+    let busca = busca_no_falso().await;
+    let estado = estado_com(&busca, |c| c.timeout_total = Duration::from_millis(40)).await;
+    let interrompidas = captura.soma(
+        "atlas.llm.uso_cobertura",
+        Some(("llm.outcome", "interrompida")),
+    );
+    let exec = tarefa(&estado, "LENTO").await;
+    assert_eq!(exec.status, StatusTarefa::TimeoutTotal);
+    assert_eq!(exec.contagem.totais.custo, None);
+    assert_eq!(
+        captura.soma(
+            "atlas.llm.uso_cobertura",
+            Some(("llm.outcome", "interrompida"))
+        ) - interrompidas,
+        5.0
+    );
+    let erros = captura.soma(
+        "atlas.llm.uso_cobertura",
+        Some(("llm.outcome", "erro_permanente")),
+    );
+    assert_eq!(
+        tarefa(&estado, "ERRO400").await.status,
+        StatusTarefa::FalhaDependencia
+    );
+    assert_eq!(
+        captura.soma(
+            "atlas.llm.uso_cobertura",
+            Some(("llm.outcome", "erro_permanente"))
+        ) - erros,
+        5.0
+    );
+    assert!(captura.chaves_fora_da_lista().is_empty());
+}
+
+#[tokio::test]
+async fn ciclo_local_libera_em_andamento_sem_inventar_conclusao() {
+    let _trava = trava().await;
+    let (captura, _guarda) = Captura::iniciar();
+    let ativos = captura.soma("atlas.tarefa.em_andamento", None);
+    let aceitas = captura.soma("atlas.tarefa.aceitas", None);
+    let concluidas = captura.soma("atlas.tarefa.finalizadas", None);
+    let sem_final = captura.soma("atlas.tarefa.finalizacao_nao_confirmada", None);
+    {
+        let _ciclo = crate::metricas::TarefaAceita::nova();
+        assert_eq!(
+            captura.soma("atlas.tarefa.em_andamento", None),
+            ativos + 1.0
+        );
+    }
+    assert_eq!(captura.soma("atlas.tarefa.em_andamento", None), ativos);
+    assert_eq!(captura.soma("atlas.tarefa.finalizadas", None), concluidas);
+    assert_eq!(
+        captura.soma("atlas.tarefa.finalizacao_nao_confirmada", None),
+        sem_final + 1.0
+    );
+    {
+        let mut ciclo = crate::metricas::TarefaAceita::nova();
+        ciclo.concluir("ok", 0.01);
+    }
+    assert_eq!(captura.soma("atlas.tarefa.aceitas", None), aceitas + 2.0);
+    assert_eq!(captura.soma("atlas.tarefa.em_andamento", None), ativos);
+    assert_eq!(
+        captura.soma("atlas.tarefa.finalizadas", None),
+        concluidas + 1.0
+    );
+    assert_eq!(
+        captura.soma("atlas.tarefa.finalizacao_nao_confirmada", None),
+        sem_final + 1.0
     );
 }

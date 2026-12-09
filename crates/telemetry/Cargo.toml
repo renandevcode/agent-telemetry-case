@@ -6,7 +6,7 @@ publish.workspace = true
 
 [dependencies]
 opentelemetry.workspace = true
-opentelemetry_sdk.workspace = true
+opentelemetry_sdk = { workspace = true, features = ["spec_unstable_metrics_views"] }
 opentelemetry-otlp.workspace = true
 opentelemetry-appender-tracing.workspace = true
 tracing.workspace = true

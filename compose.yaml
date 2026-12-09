@@ -1,10 +1,11 @@
-# Ambiente local. Subir: `docker compose up -d --build`.
+# Ambiente local. Subir: `bash scripts/subir.sh` (preserva instalações antigas).
 # Apagar volumes é destrutivo e é um comando separado: `docker compose down -v`.
 #
 # Rede: `internal` não tem saída para fora do host. Busca, banco, OpenFGA e o
 # receptor de telemetria ficam ali. `egress` existe só para o agente falar com o
-# OpenRouter, e o serviço `tests` para o teste real de isolamento. Só a API do agente e o Grafana são publicados,
-# e só em 127.0.0.1.
+# OpenRouter, e o serviço `tests` para o teste real de isolamento. `public` existe só
+# para o Grafana: o Docker não publica portas de redes `internal`, então ele precisa de
+# uma rede com saída. Só a API do agente e o Grafana são publicados, e só em 127.0.0.1.
 
 name: case-atlas
 
@@ -21,6 +22,7 @@ x-app: &app
 services:
   postgres:
     image: postgres:16.16
+    restart: unless-stopped
     environment:
       POSTGRES_DB: crm
       POSTGRES_USER: atlas
@@ -52,6 +54,7 @@ services:
 
   openfga:
     image: openfga/openfga:v1.23.0
+    restart: unless-stopped
     command: run
     environment: *openfga-db
     depends_on:
@@ -62,17 +65,44 @@ services:
   lgtm:
     # Grafana, Loki, Tempo, Prometheus e o receptor OTLP em uma imagem. Porta 4318: OTLP/HTTP.
     image: grafana/otel-lgtm:0.41.2
+    restart: unless-stopped
     environment:
       # Retenção de métricas: 30 dias (plano, seção 7). Padrão da imagem: 15 dias.
       PROMETHEUS_EXTRA_ARGS: --storage.tsdb.retention.time=30d
+      # Parâmetros do Tempo desta imagem: 336 h = 14 dias, explícito nos dois componentes.
+      TEMPO_EXTRA_ARGS: --backend-scheduler.provider.work.compaction.block-retention=336h --backend-worker.compaction.block-retention=336h
+      # Como a rede `public` tem saída, o Grafana não envia telemetria de uso nem verifica atualizações.
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
     volumes:
+      # Migrar a camada gravável de instalações antigas ANTES de recriar o serviço:
+      # scripts/persistir_lgtm.sh (scripts/subir.sh também faz essa verificação).
+      - lgtmdata:/data
+      # Tempo 3 também usa /var/tempo para live-store/WAL e estado do scheduler.
+      - tempodata:/var/tempo
       # Config do Loki com retenção de 14 dias (ver infra/lgtm).
       - ./infra/lgtm/loki-config.yaml:/otel-lgtm/loki-config.yaml:ro
       # Alertas (E9): provisionamento do Grafana, somente leitura. Ver docs/slo.md.
       - ./infra/lgtm/alertas-atlas.yaml:/otel-lgtm/grafana/conf/provisioning/alerting/alertas-atlas.yaml:ro
     ports:
       - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
-    networks: [internal]
+    networks: [internal, public]
+    healthcheck:
+      # /ready do Loki também pode responder 200 quando o WAL recusa gravações
+      # por disco cheio. Não declarar a pilha pronta nesse estado.
+      test:
+        - CMD-SHELL
+        - >-
+          test -f /tmp/ready &&
+          curl -fsS --max-time 1 http://127.0.0.1:3000/api/health >/dev/null &&
+          curl -fsS --max-time 1 http://127.0.0.1:3100/ready >/dev/null &&
+          curl -fsS --max-time 1 http://127.0.0.1:3100/metrics |
+          awk '$$1 == "loki_ingester_wal_disk_usage_percent" { visto=1; uso=$$2 }
+          END { if (!visto || uso >= 0.9) { print "Loki: WAL sem espaco seguro" > "/dev/stderr"; exit 1 } }'
+      interval: 5s
+      timeout: 4s
+      start_period: 60s
+      retries: 24
 
   agent:
     <<: *app
@@ -80,15 +110,24 @@ services:
       BIND_ADDR: 0.0.0.0:8080
       OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
       SEARCH_API_URL: http://search-api:8081
+      # Só metadados operacionais: não dá ao modelo acesso direto ao CRM.
+      DATABASE_URL: postgres://atlas:${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}@postgres:5432/crm?sslmode=disable
       # Chave do OpenRouter: só por variável de ambiente, nunca impressa. Obrigatória.
       OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:?defina OPENROUTER_API_KEY no .env}
     entrypoint: ["/usr/local/bin/agent"]
     depends_on:
       search-api:
-        condition: service_started
+        condition: service_healthy
+      lgtm:
+        condition: service_healthy
     ports:
       - "127.0.0.1:${AGENT_PORT:-8080}:8080"
     networks: [internal, egress]
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/agent", "--check-ready"]
+      interval: 5s
+      timeout: 6s
+      retries: 24
 
   # Carga de dados (seed load) e verificação (seed verify). Fora do `up` normal: só com
   # `docker compose --profile seed run --rm seed load`. Não sobe em loop por causa do restart.
@@ -99,6 +138,9 @@ services:
     environment:
       DATABASE_URL: postgres://atlas:${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}@postgres:5432/crm?sslmode=disable
       OPENFGA_URL: http://openfga:8080
+      # `load` descobre os IDs; `verify` usa exatamente o par configurado na busca.
+      OPENFGA_STORE_ID: ${OPENFGA_STORE_ID:-}
+      OPENFGA_MODEL_ID: ${OPENFGA_MODEL_ID:-}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://lgtm:4318
     entrypoint: ["/usr/local/bin/seed"]
     command: ["load"]
@@ -188,13 +230,21 @@ services:
       openfga:
         condition: service_started
       lgtm:
-        condition: service_started
+        condition: service_healthy
     networks: [internal]
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/search-api", "--check-ready"]
+      interval: 5s
+      timeout: 6s
+      retries: 24
 
 networks:
   internal:
     internal: true
   egress: {}
+  public: {}
 
 volumes:
   pgdata:
+  lgtmdata:
+  tempodata:

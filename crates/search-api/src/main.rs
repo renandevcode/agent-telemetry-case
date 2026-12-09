@@ -25,6 +25,9 @@ const CHAVE_MINIMA: usize = 32;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
+    if env::args().nth(1).as_deref() == Some("--check-ready") {
+        return common::verificar_prontidao_local(8081).await;
+    }
     let telemetry = telemetry::init("search-api")?;
     let result = run().await;
     if result.is_err() {

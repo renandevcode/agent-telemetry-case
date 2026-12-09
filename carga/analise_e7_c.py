@@ -5,6 +5,7 @@ posição na tarefa, e cenário da candidata A2 (resposta curta). Só lê eviden
 Uso: python3 -I carga/analise_e7_c.py  -> grava evidence/e7/analise_c.json
 """
 import json
+import math
 import pathlib
 import statistics
 
@@ -44,7 +45,7 @@ def chamadas():
                 out.append({"rodada": rod, "ordem": t["ordem"], "primeira_da_tarefa": pos == 0,
                             "ent": ent, "cac": cac, "nao": ent - cac, "sai": sai, "ms": ms,
                             "custo": float(at["llm.custo"]), "tool_call": tem_busca_depois,
-                            "truncada": sai >= 512})
+                            "atingiu_teto": sai >= 512, "finish_reason": at.get("llm.finish_reason")})
                 pos += 1
     return out
 
@@ -84,19 +85,27 @@ def regressao(cs):
     return r
 
 
-def pct(v, q):
-    v = sorted(v)
-    return v[max(0, min(len(v) - 1, int(round(q * len(v) + 0.5)) - 1))]
+def pct(valores, q):
+    """p50 = mediana convencional; demais quantis = posto mais próximo (ceil(q*n))."""
+    v = sorted(valores)
+    if not v:
+        return None
+    if q == .5:
+        return statistics.median(v)
+    return v[max(0, min(len(v) - 1, math.ceil(q * len(v)) - 1))]
+
 
 
 def main():
     cs = chamadas()
-    out = {"n_chamadas": len(cs)}
+    out = {"n_chamadas": len(cs), "metodos": {"p50": "mediana convencional", "p95": "posto mais próximo: ceil(0.95*n)"},
+           "classificacao_chamada": "heurística: existe tool.search_records posterior à chamada; não é finish_reason",
+           "truncamento_confirmado": None, "finish_reason_ausente_chamadas": sum(c["finish_reason"] is None for c in cs)}
     out["regressao_todas"] = regressao(cs)
     out["regressao_so_tool_call"] = regressao([c for c in cs if c["tool_call"]])
     out["regressao_so_resposta_final"] = regressao([c for c in cs if not c["tool_call"]])
 
-    # Fração do tempo e do custo que vem da escrita (saída), por tipo de chamada
+    # Custo de saída calculado pelos tokens; a regressão não identifica tempo causal de escrita.
     tipos = {"tool_call": [c for c in cs if c["tool_call"]], "resposta_final": [c for c in cs if not c["tool_call"]]}
     out["composicao"] = {}
     for nome, sub in tipos.items():
@@ -108,10 +117,10 @@ def main():
             "entrada_media": round(statistics.mean(c["ent"] for c in sub), 1),
             "custo_total": round(custo_total, 8),
             "custo_saida_fracao": round(sum(c["sai"] * PRECO["sai"] for c in sub) / custo_total, 4),
-            "truncadas": sum(1 for c in sub if c["truncada"]),
+            "atingiram_teto_512": sum(1 for c in sub if c["atingiu_teto"]),
         }
     fin = tipos["resposta_final"]
-    out["resposta_final_truncada_fracao"] = round(sum(1 for c in fin if c["truncada"]) / len(fin), 4)
+    out["resposta_final_atingiu_teto_fracao"] = round(sum(1 for c in fin if c["atingiu_teto"]) / len(fin), 4)
 
     # Cache por posição: cache na primeira chamada da tarefa, comparado com a entrada
     primeiras = {}
@@ -152,17 +161,17 @@ def main():
                                                          "cache_total": cac,
                                                          "cache_sobre_entrada": round(cac / ent, 4)}
 
-    # Candidata A2: estimativa a partir de respostas finais NÃO truncadas (o que o modelo já escreve sem o corte)
-    finais_nao_cortadas = sorted(c["sai"] for c in fin if not c["truncada"])
-    cortadas = [c for c in fin if c["truncada"]]
+    # Candidata A2: cenário a partir das respostas abaixo do teto, sem finish_reason histórico.
+    finais_abaixo_teto = sorted(c["sai"] for c in fin if not c["atingiu_teto"])
+    no_teto = [c for c in fin if c["atingiu_teto"]]
     out["a2_cenario"] = {
-        "respostas_finais_nao_cortadas_n": len(finais_nao_cortadas),
-        "saida_p50": pct(finais_nao_cortadas, .5), "saida_p95": pct(finais_nao_cortadas, .95),
-        "saida_max": max(finais_nao_cortadas),
-        "cortadas_n": len(cortadas),
+        "respostas_finais_abaixo_teto_n": len(finais_abaixo_teto),
+        "saida_p50": pct(finais_abaixo_teto, .5), "saida_p95": pct(finais_abaixo_teto, .95),
+        "saida_max": max(finais_abaixo_teto),
+        "atingiram_teto_n": len(no_teto),
         "ms_por_token_saida_regressao": regressao(cs)["so_saida"]["ms_por_token_saida"],
-        "nota": "Estimativa, NÃO medida: supõe que as cortadas, com resposta curta, ficariam no tamanho "
-                "das finais não cortadas (mediana). Só um experimento real com o modelo confirma.",
+        "nota": "Estimativa, NÃO medida: supõe que as chamadas no teto, com resposta curta, ficariam no tamanho "
+                "das finais abaixo do teto (mediana). E6 não guardou finish_reason: atingir 512 tokens não comprova truncamento. Só experimento real confirma.",
     }
     (RAIZ / "evidence/e7/analise_c.json").write_text(json.dumps(out, indent=1, ensure_ascii=False), encoding="utf-8")
     print(json.dumps(out, indent=1, ensure_ascii=False))

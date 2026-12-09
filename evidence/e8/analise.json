@@ -10,18 +10,65 @@
    "ok": 99,
    "falha_dependencia": 1
   },
+  "tarefas_total": 100,
+  "tarefas_ok": 99,
+  "tarefas_falhas": 1,
+  "excluidas_estatisticas_sucesso": 1,
+  "coorte": "latências/tokens/custo principais: somente tarefas ok; duração LLM por chamada, duração cliente por tarefa",
+  "chamadas_llm_tarefas_ok": 241,
   "entrada_nao_cacheada": 502407,
   "entrada_cacheada": 475968,
   "saida": 36477,
   "custo_usd_spans": 0.10402002,
+  "consumo_todas_tarefas": {
+   "chamadas": 244,
+   "soma_conhecida": {
+    "entrada": 990155,
+    "cache": 476720,
+    "saida": 36623,
+    "custo": 0.1057731
+   },
+   "chamadas_sem_campo": {
+    "entrada": 1,
+    "cache": 1,
+    "saida": 1,
+    "custo": 1
+   },
+   "completo": false,
+   "nota": "somas parciais quando houver campo ausente; não representam consumo total"
+  },
+  "consumo_falhas": {
+   "chamadas": 3,
+   "soma_conhecida": {
+    "entrada": 11780,
+    "cache": 752,
+    "saida": 146,
+    "custo": 0.00175308
+   },
+   "chamadas_sem_campo": {
+    "entrada": 1,
+    "cache": 1,
+    "saida": 1,
+    "custo": 1
+   },
+   "completo": false,
+   "nota": "somas parciais quando houver campo ausente; não representam consumo total"
+  },
   "finais": 99,
+  "finais_por_finish_reason": {
+   "length": 54,
+   "stop": 44,
+   "outro": 1
+  },
   "finais_stop": 44,
   "finais_stop_fracao": 0.4444,
   "finais_truncadas": 54,
   "llm_ms_p50": 1132.6,
   "llm_ms_p95": 3453.9,
   "tarefa_p50_s": 3.64,
-  "tarefa_p95_s": 10.628
+  "tarefa_p95_s": 10.628,
+  "todas_tarefas_p50_s": 3.682,
+  "todas_tarefas_p95_s": 10.145
  },
  "A2": {
   "rodadas": [
@@ -33,25 +80,633 @@
   "tarefas_por_status": {
    "ok": 100
   },
+  "tarefas_total": 100,
+  "tarefas_ok": 100,
+  "tarefas_falhas": 0,
+  "excluidas_estatisticas_sucesso": 0,
+  "coorte": "latências/tokens/custo principais: somente tarefas ok; duração LLM por chamada, duração cliente por tarefa",
+  "chamadas_llm_tarefas_ok": 200,
   "entrada_nao_cacheada": 229095,
   "entrada_cacheada": 132480,
   "saida": 20872,
   "custo_usd_spans": 0.04887465,
+  "consumo_todas_tarefas": {
+   "chamadas": 200,
+   "soma_conhecida": {
+    "entrada": 361575,
+    "cache": 132480,
+    "saida": 20872,
+    "custo": 0.04887465
+   },
+   "chamadas_sem_campo": {
+    "entrada": 0,
+    "cache": 0,
+    "saida": 0,
+    "custo": 0
+   },
+   "completo": true,
+   "nota": "somas parciais quando houver campo ausente; não representam consumo total"
+  },
+  "consumo_falhas": {
+   "chamadas": 0,
+   "soma_conhecida": {
+    "entrada": 0,
+    "cache": 0,
+    "saida": 0,
+    "custo": 0
+   },
+   "chamadas_sem_campo": {
+    "entrada": 0,
+    "cache": 0,
+    "saida": 0,
+    "custo": 0
+   },
+   "completo": true,
+   "nota": "somas parciais quando houver campo ausente; não representam consumo total"
+  },
   "finais": 100,
+  "finais_por_finish_reason": {
+   "stop": 98,
+   "length": 2
+  },
   "finais_stop": 98,
   "finais_stop_fracao": 0.98,
   "finais_truncadas": 2,
-  "llm_ms_p50": 946.1,
+  "llm_ms_p50": 948.8,
   "llm_ms_p95": 2633.4,
-  "tarefa_p50_s": 2.858,
-  "tarefa_p95_s": 4.694
+  "tarefa_p50_s": 2.865,
+  "tarefa_p95_s": 4.554,
+  "todas_tarefas_p50_s": 2.865,
+  "todas_tarefas_p95_s": 4.554
+ },
+ "metodos": {
+  "p50": "mediana convencional: média dos dois centrais quando n é par",
+  "p95": "posto mais próximo: valor ordenado na posição ceil(0.95*n)",
+  "vazio": "null; ausência não é zero",
+  "ic95": "bootstrap percentil sobre pares de tarefas: 2000 reamostras, semente 42, limites por posto mais próximo; repetições da mesma pergunta não modeladas como clusters",
+  "mecanica": "estimativa por regressão histórica: delta saída * 4.19 ms/token; não é efeito causal medido",
+  "custo_equivalente": "estimativa sem cache: entrada US$0.15/M e saída US$0.60/M; não é cobrança observada"
+ },
+ "composicao_conjuntos": {
+  "piloto": {
+   "total": 5,
+   "por_tipo": {
+    "estreita": 1,
+    "ampla": 1,
+    "sem_resultado": 1,
+    "multipagina": 2
+   }
+  },
+  "completude": {
+   "total": 10,
+   "por_tipo": {
+    "estreita": 4,
+    "ampla": 2,
+    "sem_resultado": 2,
+    "multipagina": 2
+   }
+  },
+  "base": {
+   "total": 25,
+   "por_tipo": {
+    "estreita": 6,
+    "ampla": 7,
+    "sem_resultado": 5,
+    "multipagina": 7
+   }
+  },
+  "demo": {
+   "total": 3,
+   "por_tipo": {
+    "ampla": 1,
+    "estreita": 1,
+    "sem_resultado": 1
+   }
+  }
+ },
+ "por_concorrencia": {
+  "c1": {
+   "B1": {
+    "rodadas": [
+     "B1-c1-r1",
+     "B1-c1-r2"
+    ],
+    "tarefas_por_status": {
+     "ok": 50
+    },
+    "tarefas_total": 50,
+    "tarefas_ok": 50,
+    "tarefas_falhas": 0,
+    "excluidas_estatisticas_sucesso": 0,
+    "coorte": "latências/tokens/custo principais: somente tarefas ok; duração LLM por chamada, duração cliente por tarefa",
+    "chamadas_llm_tarefas_ok": 123,
+    "entrada_nao_cacheada": 285310,
+    "entrada_cacheada": 269312,
+    "saida": 18726,
+    "custo_usd_spans": 0.05807178,
+    "consumo_todas_tarefas": {
+     "chamadas": 123,
+     "soma_conhecida": {
+      "entrada": 554622,
+      "cache": 269312,
+      "saida": 18726,
+      "custo": 0.05807178
+     },
+     "chamadas_sem_campo": {
+      "entrada": 0,
+      "cache": 0,
+      "saida": 0,
+      "custo": 0
+     },
+     "completo": true,
+     "nota": "somas parciais quando houver campo ausente; não representam consumo total"
+    },
+    "consumo_falhas": {
+     "chamadas": 0,
+     "soma_conhecida": {
+      "entrada": 0,
+      "cache": 0,
+      "saida": 0,
+      "custo": 0
+     },
+     "chamadas_sem_campo": {
+      "entrada": 0,
+      "cache": 0,
+      "saida": 0,
+      "custo": 0
+     },
+     "completo": true,
+     "nota": "somas parciais quando houver campo ausente; não representam consumo total"
+    },
+    "finais": 50,
+    "finais_por_finish_reason": {
+     "length": 28,
+     "stop": 22
+    },
+    "finais_stop": 22,
+    "finais_stop_fracao": 0.44,
+    "finais_truncadas": 28,
+    "llm_ms_p50": 1128.7,
+    "llm_ms_p95": 3365.8,
+    "tarefa_p50_s": 3.565,
+    "tarefa_p95_s": 10.628,
+    "todas_tarefas_p50_s": 3.565,
+    "todas_tarefas_p95_s": 10.628
+   },
+   "A2": {
+    "rodadas": [
+     "A2-c1-r1",
+     "A2-c1-r2"
+    ],
+    "tarefas_por_status": {
+     "ok": 50
+    },
+    "tarefas_total": 50,
+    "tarefas_ok": 50,
+    "tarefas_falhas": 0,
+    "excluidas_estatisticas_sucesso": 0,
+    "coorte": "latências/tokens/custo principais: somente tarefas ok; duração LLM por chamada, duração cliente por tarefa",
+    "chamadas_llm_tarefas_ok": 100,
+    "entrada_nao_cacheada": 144214,
+    "entrada_cacheada": 36560,
+    "saida": 10435,
+    "custo_usd_spans": 0.0284415,
+    "consumo_todas_tarefas": {
+     "chamadas": 100,
+     "soma_conhecida": {
+      "entrada": 180774,
+      "cache": 36560,
+      "saida": 10435,
+      "custo": 0.0284415
+     },
+     "chamadas_sem_campo": {
+      "entrada": 0,
+      "cache": 0,
+      "saida": 0,
+      "custo": 0
+     },
+     "completo": true,
+     "nota": "somas parciais quando houver campo ausente; não representam consumo total"
+    },
+    "consumo_falhas": {
+     "chamadas": 0,
+     "soma_conhecida": {
+      "entrada": 0,
+      "cache": 0,
+      "saida": 0,
+      "custo": 0
+     },
+     "chamadas_sem_campo": {
+      "entrada": 0,
+      "cache": 0,
+      "saida": 0,
+      "custo": 0
+     },
+     "completo": true,
+     "nota": "somas parciais quando houver campo ausente; não representam consumo total"
+    },
+    "finais": 50,
+    "finais_por_finish_reason": {
+     "stop": 50
+    },
+    "finais_stop": 50,
+    "finais_stop_fracao": 1.0,
+    "finais_truncadas": 0,
+    "llm_ms_p50": 862.3,
+    "llm_ms_p95": 2486.8,
+    "tarefa_p50_s": 2.836,
+    "tarefa_p95_s": 4.32,
+    "todas_tarefas_p50_s": 2.836,
+    "todas_tarefas_p95_s": 4.32
+   }
+  },
+  "c5": {
+   "B1": {
+    "rodadas": [
+     "B1-c5-r1",
+     "B1-c5-r2"
+    ],
+    "tarefas_por_status": {
+     "ok": 49,
+     "falha_dependencia": 1
+    },
+    "tarefas_total": 50,
+    "tarefas_ok": 49,
+    "tarefas_falhas": 1,
+    "excluidas_estatisticas_sucesso": 1,
+    "coorte": "latências/tokens/custo principais: somente tarefas ok; duração LLM por chamada, duração cliente por tarefa",
+    "chamadas_llm_tarefas_ok": 118,
+    "entrada_nao_cacheada": 217097,
+    "entrada_cacheada": 206656,
+    "saida": 17751,
+    "custo_usd_spans": 0.04594824,
+    "consumo_todas_tarefas": {
+     "chamadas": 121,
+     "soma_conhecida": {
+      "entrada": 435533,
+      "cache": 207408,
+      "saida": 17897,
+      "custo": 0.04770132
+     },
+     "chamadas_sem_campo": {
+      "entrada": 1,
+      "cache": 1,
+      "saida": 1,
+      "custo": 1
+     },
+     "completo": false,
+     "nota": "somas parciais quando houver campo ausente; não representam consumo total"
+    },
+    "consumo_falhas": {
+     "chamadas": 3,
+     "soma_conhecida": {
+      "entrada": 11780,
+      "cache": 752,
+      "saida": 146,
+      "custo": 0.00175308
+     },
+     "chamadas_sem_campo": {
+      "entrada": 1,
+      "cache": 1,
+      "saida": 1,
+      "custo": 1
+     },
+     "completo": false,
+     "nota": "somas parciais quando houver campo ausente; não representam consumo total"
+    },
+    "finais": 49,
+    "finais_por_finish_reason": {
+     "length": 26,
+     "stop": 22,
+     "outro": 1
+    },
+    "finais_stop": 22,
+    "finais_stop_fracao": 0.449,
+    "finais_truncadas": 26,
+    "llm_ms_p50": 1133.8,
+    "llm_ms_p95": 3981.6,
+    "tarefa_p50_s": 3.784,
+    "tarefa_p95_s": 10.145,
+    "todas_tarefas_p50_s": 3.818,
+    "todas_tarefas_p95_s": 10.145
+   },
+   "A2": {
+    "rodadas": [
+     "A2-c5-r1",
+     "A2-c5-r2"
+    ],
+    "tarefas_por_status": {
+     "ok": 50
+    },
+    "tarefas_total": 50,
+    "tarefas_ok": 50,
+    "tarefas_falhas": 0,
+    "excluidas_estatisticas_sucesso": 0,
+    "coorte": "latências/tokens/custo principais: somente tarefas ok; duração LLM por chamada, duração cliente por tarefa",
+    "chamadas_llm_tarefas_ok": 100,
+    "entrada_nao_cacheada": 84881,
+    "entrada_cacheada": 95920,
+    "saida": 10437,
+    "custo_usd_spans": 0.02043315,
+    "consumo_todas_tarefas": {
+     "chamadas": 100,
+     "soma_conhecida": {
+      "entrada": 180801,
+      "cache": 95920,
+      "saida": 10437,
+      "custo": 0.02043315
+     },
+     "chamadas_sem_campo": {
+      "entrada": 0,
+      "cache": 0,
+      "saida": 0,
+      "custo": 0
+     },
+     "completo": true,
+     "nota": "somas parciais quando houver campo ausente; não representam consumo total"
+    },
+    "consumo_falhas": {
+     "chamadas": 0,
+     "soma_conhecida": {
+      "entrada": 0,
+      "cache": 0,
+      "saida": 0,
+      "custo": 0
+     },
+     "chamadas_sem_campo": {
+      "entrada": 0,
+      "cache": 0,
+      "saida": 0,
+      "custo": 0
+     },
+     "completo": true,
+     "nota": "somas parciais quando houver campo ausente; não representam consumo total"
+    },
+    "finais": 50,
+    "finais_por_finish_reason": {
+     "stop": 48,
+     "length": 2
+    },
+    "finais_stop": 48,
+    "finais_stop_fracao": 0.96,
+    "finais_truncadas": 2,
+    "llm_ms_p50": 967.8,
+    "llm_ms_p95": 2670.5,
+    "tarefa_p50_s": 3.032,
+    "tarefa_p95_s": 4.694,
+    "todas_tarefas_p50_s": 3.032,
+    "todas_tarefas_p95_s": 4.694
+   }
+  }
+ },
+ "rodadas_fora_comparacao": {
+  "A2-c5-r2-saldo-falhou": {
+   "motivo": "rodada substituída após falha de saldo",
+   "resumo": {
+    "rodadas": [
+     "A2-c5-r2-saldo-falhou"
+    ],
+    "tarefas_por_status": {
+     "falha_dependencia": 25
+    },
+    "tarefas_total": 25,
+    "tarefas_ok": 0,
+    "tarefas_falhas": 25,
+    "excluidas_estatisticas_sucesso": 25,
+    "coorte": "latências/tokens/custo principais: somente tarefas ok; duração LLM por chamada, duração cliente por tarefa",
+    "chamadas_llm_tarefas_ok": 0,
+    "entrada_nao_cacheada": 0,
+    "entrada_cacheada": 0,
+    "saida": 0,
+    "custo_usd_spans": 0.0,
+    "consumo_todas_tarefas": {
+     "chamadas": 25,
+     "soma_conhecida": {
+      "entrada": 0,
+      "cache": 0,
+      "saida": 0,
+      "custo": 0
+     },
+     "chamadas_sem_campo": {
+      "entrada": 25,
+      "cache": 25,
+      "saida": 25,
+      "custo": 25
+     },
+     "completo": false,
+     "nota": "somas parciais quando houver campo ausente; não representam consumo total"
+    },
+    "consumo_falhas": {
+     "chamadas": 25,
+     "soma_conhecida": {
+      "entrada": 0,
+      "cache": 0,
+      "saida": 0,
+      "custo": 0
+     },
+     "chamadas_sem_campo": {
+      "entrada": 25,
+      "cache": 25,
+      "saida": 25,
+      "custo": 25
+     },
+     "completo": false,
+     "nota": "somas parciais quando houver campo ausente; não representam consumo total"
+    },
+    "finais": 0,
+    "finais_por_finish_reason": {},
+    "finais_stop": 0,
+    "finais_stop_fracao": null,
+    "finais_truncadas": 0,
+    "llm_ms_p50": null,
+    "llm_ms_p95": null,
+    "tarefa_p50_s": null,
+    "tarefa_p95_s": null,
+    "todas_tarefas_p50_s": 0.175,
+    "todas_tarefas_p95_s": 0.345
+   }
+  },
+  "A3-c5-r1": {
+   "motivo": "variante A3, fora do contraste B1/A2",
+   "resumo": {
+    "rodadas": [
+     "A3-c5-r1"
+    ],
+    "tarefas_por_status": {
+     "ok": 25
+    },
+    "tarefas_total": 25,
+    "tarefas_ok": 25,
+    "tarefas_falhas": 0,
+    "excluidas_estatisticas_sucesso": 0,
+    "coorte": "latências/tokens/custo principais: somente tarefas ok; duração LLM por chamada, duração cliente por tarefa",
+    "chamadas_llm_tarefas_ok": 50,
+    "entrada_nao_cacheada": 55825,
+    "entrada_cacheada": 18080,
+    "saida": 4643,
+    "custo_usd_spans": 0.01143075,
+    "consumo_todas_tarefas": {
+     "chamadas": 50,
+     "soma_conhecida": {
+      "entrada": 73905,
+      "cache": 18080,
+      "saida": 4643,
+      "custo": 0.01143075
+     },
+     "chamadas_sem_campo": {
+      "entrada": 0,
+      "cache": 0,
+      "saida": 0,
+      "custo": 0
+     },
+     "completo": true,
+     "nota": "somas parciais quando houver campo ausente; não representam consumo total"
+    },
+    "consumo_falhas": {
+     "chamadas": 0,
+     "soma_conhecida": {
+      "entrada": 0,
+      "cache": 0,
+      "saida": 0,
+      "custo": 0
+     },
+     "chamadas_sem_campo": {
+      "entrada": 0,
+      "cache": 0,
+      "saida": 0,
+      "custo": 0
+     },
+     "completo": true,
+     "nota": "somas parciais quando houver campo ausente; não representam consumo total"
+    },
+    "finais": 25,
+    "finais_por_finish_reason": {
+     "stop": 25
+    },
+    "finais_stop": 25,
+    "finais_stop_fracao": 1.0,
+    "finais_truncadas": 0,
+    "llm_ms_p50": 806.9,
+    "llm_ms_p95": 2804.8,
+    "tarefa_p50_s": 2.57,
+    "tarefa_p95_s": 4.255,
+    "todas_tarefas_p50_s": 2.57,
+    "todas_tarefas_p95_s": 4.255
+   }
+  },
+  "B1-c5-r2-saldo-falhou": {
+   "motivo": "rodada substituída após falha de saldo",
+   "resumo": {
+    "rodadas": [
+     "B1-c5-r2-saldo-falhou"
+    ],
+    "tarefas_por_status": {
+     "ok": 21,
+     "falha_dependencia": 4
+    },
+    "tarefas_total": 25,
+    "tarefas_ok": 21,
+    "tarefas_falhas": 4,
+    "excluidas_estatisticas_sucesso": 4,
+    "coorte": "latências/tokens/custo principais: somente tarefas ok; duração LLM por chamada, duração cliente por tarefa",
+    "chamadas_llm_tarefas_ok": 42,
+    "entrada_nao_cacheada": 34341,
+    "entrada_cacheada": 13504,
+    "saida": 7273,
+    "custo_usd_spans": 0.00971751,
+    "consumo_todas_tarefas": {
+     "chamadas": 56,
+     "soma_conhecida": {
+      "entrada": 101487,
+      "cache": 18800,
+      "saida": 8096,
+      "custo": 0.01754265
+     },
+     "chamadas_sem_campo": {
+      "entrada": 4,
+      "cache": 4,
+      "saida": 4,
+      "custo": 4
+     },
+     "completo": false,
+     "nota": "somas parciais quando houver campo ausente; não representam consumo total"
+    },
+    "consumo_falhas": {
+     "chamadas": 14,
+     "soma_conhecida": {
+      "entrada": 53642,
+      "cache": 5296,
+      "saida": 823,
+      "custo": 0.00782514
+     },
+     "chamadas_sem_campo": {
+      "entrada": 4,
+      "cache": 4,
+      "saida": 4,
+      "custo": 4
+     },
+     "completo": false,
+     "nota": "somas parciais quando houver campo ausente; não representam consumo total"
+    },
+    "finais": 21,
+    "finais_por_finish_reason": {
+     "length": 13,
+     "stop": 8
+    },
+    "finais_stop": 8,
+    "finais_stop_fracao": 0.381,
+    "finais_truncadas": 13,
+    "llm_ms_p50": 1111.8,
+    "llm_ms_p95": 3354.2,
+    "tarefa_p50_s": 3.995,
+    "tarefa_p95_s": 4.771,
+    "todas_tarefas_p50_s": 3.995,
+    "todas_tarefas_p95_s": 6.388
+   }
+  }
  },
  "pareadas_c1": {
+  "candidatos_a_par": 50,
   "pares": 44,
+  "excluidos": 6,
+  "exclusoes": [
+   {
+    "rep": 1,
+    "ordem": 20,
+    "motivo": "contagens_divergentes"
+   },
+   {
+    "rep": 1,
+    "ordem": 21,
+    "motivo": "contagens_divergentes"
+   },
+   {
+    "rep": 1,
+    "ordem": 24,
+    "motivo": "contagens_divergentes"
+   },
+   {
+    "rep": 2,
+    "ordem": 20,
+    "motivo": "contagens_divergentes"
+   },
+   {
+    "rep": 2,
+    "ordem": 21,
+    "motivo": "contagens_divergentes"
+   },
+   {
+    "rep": 2,
+    "ordem": 24,
+    "motivo": "contagens_divergentes"
+   }
+  ],
+  "criterio": "mesma repetição/ordem/tipo/usuário, duas tarefas ok, mesma sequência de contagens retornados/examinados",
+  "limite": "não comprova valores dos filtros, cursores, IDs ou conteúdo dos registros iguais",
   "d_dur_media_s": -0.5326,
   "d_dur_media_ic95": [
-   -0.780029545,
-   -0.285463636
+   -0.780888636,
+   -0.286472727
   ],
   "d_dur_mediana_s": -0.5475,
   "d_dur_mediana_ic95": [
@@ -61,16 +716,57 @@
   "d_saida_media_tokens": -150.8,
   "mecanica_media_s": -0.6316,
   "mecanica_media_ic95": [
-   -0.802956364,
-   -0.458995455
+   -0.803051591,
+   -0.459185909
   ]
  },
  "pareadas_c5": {
+  "candidatos_a_par": 50,
   "pares": 43,
+  "excluidos": 7,
+  "exclusoes": [
+   {
+    "rep": 1,
+    "ordem": 20,
+    "motivo": "contagens_divergentes"
+   },
+   {
+    "rep": 1,
+    "ordem": 21,
+    "motivo": "falha_em_um_lado"
+   },
+   {
+    "rep": 1,
+    "ordem": 24,
+    "motivo": "contagens_divergentes"
+   },
+   {
+    "rep": 2,
+    "ordem": 20,
+    "motivo": "contagens_divergentes"
+   },
+   {
+    "rep": 2,
+    "ordem": 21,
+    "motivo": "contagens_divergentes"
+   },
+   {
+    "rep": 2,
+    "ordem": 23,
+    "motivo": "contagens_divergentes"
+   },
+   {
+    "rep": 2,
+    "ordem": 24,
+    "motivo": "contagens_divergentes"
+   }
+  ],
+  "criterio": "mesma repetição/ordem/tipo/usuário, duas tarefas ok, mesma sequência de contagens retornados/examinados",
+  "limite": "não comprova valores dos filtros, cursores, IDs ou conteúdo dos registros iguais",
   "d_dur_media_s": -0.553,
   "d_dur_media_ic95": [
-   -0.846306977,
-   -0.268318605
+   -0.849423256,
+   -0.268625581
   ],
   "d_dur_mediana_s": -0.4075,
   "d_dur_mediana_ic95": [
@@ -80,32 +776,34 @@
   "d_saida_media_tokens": -137.7,
   "mecanica_media_s": -0.5769,
   "mecanica_media_ic95": [
-   -0.756343721,
-   -0.382946512
+   -0.756441163,
+   -0.383141395
   ]
  },
  "custo_equivalente_c1": {
   "pares": 44,
-  "entrada_total_media_b1": 11092.4,
+  "coorte": "tarefas_ok_com_mesma_sequencia_de_contagens_retornados_examinados",
+  "entrada_total_media_b1": 3205.8,
   "d_entrada_media_tokens": 72.5,
   "d_saida_media_tokens": -150.8,
   "d_eq_usd_media_por_tarefa": -7.96e-05,
   "d_eq_usd_ic95": [
-   -0.000104114,
-   -5.473e-05
+   -0.00010412,
+   -5.4859e-05
   ],
   "b1_eq_usd_media_por_tarefa": 0.0006889,
   "a2_eq_usd_media_por_tarefa": 0.0006093
  },
  "custo_equivalente_c5": {
   "pares": 43,
-  "entrada_total_media_b1": 8710.7,
+  "coorte": "tarefas_ok_com_mesma_sequencia_de_contagens_retornados_examinados",
+  "entrada_total_media_b1": 2728.8,
   "d_entrada_media_tokens": 97.1,
   "d_saida_media_tokens": -137.7,
   "d_eq_usd_media_por_tarefa": -6.8e-05,
   "d_eq_usd_ic95": [
-   -9.4995e-05,
-   -3.7978e-05
+   -9.5341e-05,
+   -3.8121e-05
   ],
   "b1_eq_usd_media_por_tarefa": 0.0006069,
   "a2_eq_usd_media_por_tarefa": 0.0005389

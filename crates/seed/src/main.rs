@@ -33,8 +33,8 @@ const MODEL_JSON: &str = include_str!("../authz/model.json");
 async fn main() -> Result<(), Box<dyn Error>> {
     let telemetry = telemetry::init("seed")?;
     let result = run().await;
-    if let Err(err) = &result {
-        tracing::error!(erro = %err, "seed terminou com erro");
+    if result.is_err() {
+        tracing::error!(erro.categoria = "seed", "seed terminou com erro");
     }
     telemetry.shutdown();
     result
@@ -116,14 +116,29 @@ async fn verify(pool: &sqlx::PgPool, openfga_url: &str) -> Result<(), Box<dyn Er
 
     let fga = Client::new(openfga_url)?;
     fga.wait_ready(60, Duration::from_secs(2)).await?;
-    let store_id = fga
-        .find_store(STORE_NAME)
-        .await?
-        .ok_or("store do OpenFGA não existe; rode seed load antes")?;
-    let model_id = fga
-        .latest_model(&store_id)
-        .await?
-        .ok_or("store sem modelo de autorização")?;
+    // Verifica o mesmo par usado pela busca, mesmo quando não é o modelo mais
+    // recente. Um par parcial nunca pode cair silenciosamente na descoberta.
+    let ids = ids_configurados(
+        &env::var("OPENFGA_STORE_ID").unwrap_or_default(),
+        &env::var("OPENFGA_MODEL_ID").unwrap_or_default(),
+    )?;
+    let (store_id, model_id) = match ids {
+        Some(ids) => ids,
+        None => {
+            let store = fga
+                .find_store(STORE_NAME)
+                .await?
+                .ok_or("store do OpenFGA não existe; rode seed load antes")?;
+            let modelo = fga
+                .latest_model(&store)
+                .await?
+                .ok_or("store sem modelo de autorização")?;
+            (store, modelo)
+        }
+    };
+    if !fga.modelo_disponivel(&store_id, &model_id).await {
+        return Err("store/modelo configurados indisponíveis no OpenFGA".into());
+    }
 
     // Primeiro: o CRM gravado deve bater com a regra do plano (referência do gerador).
     let ds = dataset::generate();
@@ -142,8 +157,9 @@ async fn verify(pool: &sqlx::PgPool, openfga_url: &str) -> Result<(), Box<dyn Er
         let do_openfga = fga.viewable_records(&store_id, &model_id, *user_id).await?;
         if do_crm != do_openfga {
             divergencias += 1;
+            // Sem o UUID do usuário: o log vai para o Loki. Sai só o número da divergência.
             tracing::error!(
-                usuario = %user_id,
+                divergencia = divergencias,
                 crm = do_crm.len(),
                 openfga = do_openfga.len(),
                 "conjunto de acesso divergente"
@@ -166,4 +182,28 @@ async fn verify(pool: &sqlx::PgPool, openfga_url: &str) -> Result<(), Box<dyn Er
         return Err("divergência de acesso encontrada; veja os logs".into());
     }
     Ok(())
+}
+
+fn ids_configurados(store: &str, modelo: &str) -> Result<Option<(String, String)>, &'static str> {
+    match (store.is_empty(), modelo.is_empty()) {
+        (true, true) => Ok(None),
+        (false, false) => Ok(Some((store.to_string(), modelo.to_string()))),
+        _ => Err("defina OPENFGA_STORE_ID e OPENFGA_MODEL_ID juntos"),
+    }
+}
+
+#[cfg(test)]
+mod testes_ids {
+    use super::ids_configurados;
+
+    #[test]
+    fn configuracao_exige_par_completo_e_preserva_modelo_escolhido() {
+        assert_eq!(ids_configurados("", ""), Ok(None));
+        assert!(ids_configurados("store", "").is_err());
+        assert!(ids_configurados("", "modelo").is_err());
+        assert_eq!(
+            ids_configurados("store", "modelo-fixado"),
+            Ok(Some(("store".into(), "modelo-fixado".into())))
+        );
+    }
 }

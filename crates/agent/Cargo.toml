@@ -18,6 +18,8 @@ tokio = { workspace = true, features = ["time", "sync"] }
 tracing.workspace = true
 tracing-opentelemetry.workspace = true
 uuid = { version = "1.29.3", features = ["serde", "v4"] }
+# Mesmo SQLx já usado no workspace. O agente grava apenas metadados de execução.
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "uuid"] }
 
 # Testes do loop chamam um OpenRouter e uma search-api falsos, locais. O teste de isolamento
 # real lê a referência de permissão direto do PostgreSQL.
@@ -26,4 +28,3 @@ tower.workspace = true
 opentelemetry_sdk.workspace = true
 # Captura em memória dos três sinais, só nos testes de telemetria.
 telemetry = { path = "../telemetry", features = ["testing"] }
-sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "uuid"] }

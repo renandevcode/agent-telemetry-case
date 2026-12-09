@@ -1,6 +1,190 @@
 {
+ "metodos": {
+  "p50": "mediana convencional: média dos dois centrais quando n é par",
+  "p95": "posto mais próximo: valor ordenado na posição ceil(0.95*n)",
+  "vazio": "null; ausência não é zero"
+ },
+ "composicao_conjuntos": {
+  "piloto": {
+   "total": 5,
+   "por_tipo": {
+    "estreita": 1,
+    "ampla": 1,
+    "sem_resultado": 1,
+    "multipagina": 2
+   }
+  },
+  "completude": {
+   "total": 10,
+   "por_tipo": {
+    "estreita": 4,
+    "ampla": 2,
+    "sem_resultado": 2,
+    "multipagina": 2
+   }
+  },
+  "base": {
+   "total": 25,
+   "por_tipo": {
+    "estreita": 6,
+    "ampla": 7,
+    "sem_resultado": 5,
+    "multipagina": 7
+   }
+  },
+  "demo": {
+   "total": 3,
+   "por_tipo": {
+    "ampla": 1,
+    "estreita": 1,
+    "sem_resultado": 1
+   }
+  }
+ },
+ "decomposicao_por_tarefa": {
+  "base-c1": {
+   "tarefas": 25,
+   "sem_trace": 0,
+   "aditivos": [
+    "llm_fora_busca_ms",
+    "busca_ms",
+    "retry_fora_etapas_ms",
+    "resto_ms"
+   ],
+   "nota": "tempo de parede por união de intervalos; autorização/checks/banco são somas internas por tarefa, não aditivas ao total",
+   "etapas_ms": {
+    "total_ms": {
+     "soma": 94940.298,
+     "p50": 3582.152,
+     "p95": 8486.768
+    },
+    "llm_ms": {
+     "soma": 88304.557,
+     "p50": 3420.527,
+     "p95": 7430.102
+    },
+    "busca_ms": {
+     "soma": 6620.061,
+     "p50": 112.773,
+     "p95": 1253.374
+    },
+    "llm_fora_busca_ms": {
+     "soma": 88304.557,
+     "p50": 3420.527,
+     "p95": 7430.102
+    },
+    "retry_wait_ms": {
+     "soma": 0.0,
+     "p50": 0.0,
+     "p95": 0.0
+    },
+    "retry_fora_etapas_ms": {
+     "soma": 0.0,
+     "p50": 0.0,
+     "p95": 0.0
+    },
+    "sobreposicao_llm_busca_ms": {
+     "soma": 0.0,
+     "p50": 0.0,
+     "p95": 0.0
+    },
+    "resto_ms": {
+     "soma": 15.68,
+     "p50": 0.466,
+     "p95": 1.725
+    },
+    "authorization_ms": {
+     "soma": 6276.872,
+     "p50": 107.075,
+     "p95": 1224.905
+    },
+    "openfga_ms": {
+     "soma": 6187.978,
+     "p50": 105.582,
+     "p95": 1207.176
+    },
+    "db_ms": {
+     "soma": 296.542,
+     "p50": 4.17,
+     "p95": 25.602
+    }
+   }
+  },
+  "base-c5": {
+   "tarefas": 25,
+   "sem_trace": 0,
+   "aditivos": [
+    "llm_fora_busca_ms",
+    "busca_ms",
+    "retry_fora_etapas_ms",
+    "resto_ms"
+   ],
+   "nota": "tempo de parede por união de intervalos; autorização/checks/banco são somas internas por tarefa, não aditivas ao total",
+   "etapas_ms": {
+    "total_ms": {
+     "soma": 93288.868,
+     "p50": 3580.35,
+     "p95": 8090.518
+    },
+    "llm_ms": {
+     "soma": 87601.575,
+     "p50": 3422.698,
+     "p95": 7316.646
+    },
+    "busca_ms": {
+     "soma": 5672.538,
+     "p50": 122.851,
+     "p95": 589.86
+    },
+    "llm_fora_busca_ms": {
+     "soma": 87601.575,
+     "p50": 3422.698,
+     "p95": 7316.646
+    },
+    "retry_wait_ms": {
+     "soma": 0.0,
+     "p50": 0.0,
+     "p95": 0.0
+    },
+    "retry_fora_etapas_ms": {
+     "soma": 0.0,
+     "p50": 0.0,
+     "p95": 0.0
+    },
+    "sobreposicao_llm_busca_ms": {
+     "soma": 0.0,
+     "p50": 0.0,
+     "p95": 0.0
+    },
+    "resto_ms": {
+     "soma": 14.752,
+     "p50": 0.441,
+     "p95": 1.409
+    },
+    "authorization_ms": {
+     "soma": 5346.608,
+     "p50": 118.526,
+     "p95": 573.779
+    },
+    "openfga_ms": {
+     "soma": 5269.841,
+     "p50": 116.821,
+     "p95": 566.249
+    },
+    "db_ms": {
+     "soma": 280.514,
+     "p50": 4.048,
+     "p95": 20.874
+    }
+   }
+  }
+ },
  "base-c1": {
   "n": 25,
+  "tarefas_por_status": {
+   "ok": 25
+  },
+  "unidade": "tarefa (todas, inclusive falhas)",
   "duracao_run_s": 95.0,
   "vazao_tarefas_por_min": 15.79,
   "duracao_cliente_p50_s": 3.585,
@@ -9,6 +193,10 @@
  },
  "base-c5": {
   "n": 25,
+  "tarefas_por_status": {
+   "ok": 25
+  },
+  "unidade": "tarefa (todas, inclusive falhas)",
   "duracao_run_s": 22.0,
   "vazao_tarefas_por_min": 68.18,
   "duracao_cliente_p50_s": 3.582,
@@ -19,6 +207,7 @@
  "concorrencia_pico_base-c5": 5,
  "tokens_e_custo": {
   "base-c1": {
+   "unidade": "chamada LLM; chamadas_por_tarefa é contagem por tarefa",
    "chamadas_n": 61,
    "entrada_p50_p95_max": [
     478,
@@ -76,6 +265,7 @@
    "tokens_saida_fracao_do_total": 0.0358
   },
   "base-c5": {
+   "unidade": "chamada LLM; chamadas_por_tarefa é contagem por tarefa",
    "chamadas_n": 61,
    "entrada_p50_p95_max": [
     478,
@@ -305,7 +495,7 @@
    "buscas_c5": 1,
    "llm_c1": 2,
    "llm_c5": 2,
-   "pergunta_igual_pelo_conjunto": true
+   "criterio": "mesma ordem no conjunto base; não comprova igualdade de filtros ou registros"
   },
   {
    "ordem": 1,
@@ -316,7 +506,7 @@
    "buscas_c5": 1,
    "llm_c1": 2,
    "llm_c5": 2,
-   "pergunta_igual_pelo_conjunto": true
+   "criterio": "mesma ordem no conjunto base; não comprova igualdade de filtros ou registros"
   },
   {
    "ordem": 2,
@@ -327,7 +517,7 @@
    "buscas_c5": 1,
    "llm_c1": 2,
    "llm_c5": 2,
-   "pergunta_igual_pelo_conjunto": true
+   "criterio": "mesma ordem no conjunto base; não comprova igualdade de filtros ou registros"
   },
   {
    "ordem": 3,
@@ -338,7 +528,7 @@
    "buscas_c5": 1,
    "llm_c1": 2,
    "llm_c5": 2,
-   "pergunta_igual_pelo_conjunto": true
+   "criterio": "mesma ordem no conjunto base; não comprova igualdade de filtros ou registros"
   },
   {
    "ordem": 4,
@@ -349,7 +539,7 @@
    "buscas_c5": 1,
    "llm_c1": 2,
    "llm_c5": 2,
-   "pergunta_igual_pelo_conjunto": true
+   "criterio": "mesma ordem no conjunto base; não comprova igualdade de filtros ou registros"
   },
   {
    "ordem": 5,
@@ -360,7 +550,7 @@
    "buscas_c5": 1,
    "llm_c1": 2,
    "llm_c5": 2,
-   "pergunta_igual_pelo_conjunto": true
+   "criterio": "mesma ordem no conjunto base; não comprova igualdade de filtros ou registros"
   },
   {
    "ordem": 6,
@@ -371,7 +561,7 @@
    "buscas_c5": 1,
    "llm_c1": 2,
    "llm_c5": 2,
-   "pergunta_igual_pelo_conjunto": true
+   "criterio": "mesma ordem no conjunto base; não comprova igualdade de filtros ou registros"
   },
   {
    "ordem": 7,
@@ -382,7 +572,7 @@
    "buscas_c5": 1,
    "llm_c1": 2,
    "llm_c5": 2,
-   "pergunta_igual_pelo_conjunto": true
+   "criterio": "mesma ordem no conjunto base; não comprova igualdade de filtros ou registros"
   },
   {
    "ordem": 8,
@@ -393,7 +583,7 @@
    "buscas_c5": 1,
    "llm_c1": 2,
    "llm_c5": 2,
-   "pergunta_igual_pelo_conjunto": true
+   "criterio": "mesma ordem no conjunto base; não comprova igualdade de filtros ou registros"
   },
   {
    "ordem": 9,
@@ -404,7 +594,7 @@
    "buscas_c5": 1,
    "llm_c1": 2,
    "llm_c5": 2,
-   "pergunta_igual_pelo_conjunto": true
+   "criterio": "mesma ordem no conjunto base; não comprova igualdade de filtros ou registros"
   },
   {
    "ordem": 10,
@@ -415,7 +605,7 @@
    "buscas_c5": 1,
    "llm_c1": 2,
    "llm_c5": 2,
-   "pergunta_igual_pelo_conjunto": true
+   "criterio": "mesma ordem no conjunto base; não comprova igualdade de filtros ou registros"
   },
   {
    "ordem": 11,
@@ -426,7 +616,7 @@
    "buscas_c5": 1,
    "llm_c1": 2,
    "llm_c5": 2,
-   "pergunta_igual_pelo_conjunto": true
+   "criterio": "mesma ordem no conjunto base; não comprova igualdade de filtros ou registros"
   },
   {
    "ordem": 12,
@@ -437,7 +627,7 @@
    "buscas_c5": 1,
    "llm_c1": 2,
    "llm_c5": 2,
-   "pergunta_igual_pelo_conjunto": true
+   "criterio": "mesma ordem no conjunto base; não comprova igualdade de filtros ou registros"
   },
   {
    "ordem": 13,
@@ -448,7 +638,7 @@
    "buscas_c5": 1,
    "llm_c1": 2,
    "llm_c5": 2,
-   "pergunta_igual_pelo_conjunto": true
+   "criterio": "mesma ordem no conjunto base; não comprova igualdade de filtros ou registros"
   },
   {
    "ordem": 14,
@@ -459,7 +649,7 @@
    "buscas_c5": 1,
    "llm_c1": 2,
    "llm_c5": 2,
-   "pergunta_igual_pelo_conjunto": true
+   "criterio": "mesma ordem no conjunto base; não comprova igualdade de filtros ou registros"
   },
   {
    "ordem": 15,
@@ -470,7 +660,7 @@
    "buscas_c5": 1,
    "llm_c1": 2,
    "llm_c5": 2,
-   "pergunta_igual_pelo_conjunto": true
+   "criterio": "mesma ordem no conjunto base; não comprova igualdade de filtros ou registros"
   },
   {
    "ordem": 16,
@@ -481,7 +671,7 @@
    "buscas_c5": 1,
    "llm_c1": 2,
    "llm_c5": 2,
-   "pergunta_igual_pelo_conjunto": true
+   "criterio": "mesma ordem no conjunto base; não comprova igualdade de filtros ou registros"
   },
   {
    "ordem": 17,
@@ -492,7 +682,7 @@
    "buscas_c5": 1,
    "llm_c1": 2,
    "llm_c5": 2,
-   "pergunta_igual_pelo_conjunto": true
+   "criterio": "mesma ordem no conjunto base; não comprova igualdade de filtros ou registros"
   },
   {
    "ordem": 18,
@@ -503,7 +693,7 @@
    "buscas_c5": 1,
    "llm_c1": 2,
    "llm_c5": 2,
-   "pergunta_igual_pelo_conjunto": true
+   "criterio": "mesma ordem no conjunto base; não comprova igualdade de filtros ou registros"
   },
   {
    "ordem": 19,
@@ -514,7 +704,7 @@
    "buscas_c5": 1,
    "llm_c1": 2,
    "llm_c5": 2,
-   "pergunta_igual_pelo_conjunto": true
+   "criterio": "mesma ordem no conjunto base; não comprova igualdade de filtros ou registros"
   },
   {
    "ordem": 20,
@@ -525,7 +715,7 @@
    "buscas_c5": 4,
    "llm_c1": 6,
    "llm_c5": 6,
-   "pergunta_igual_pelo_conjunto": true
+   "criterio": "mesma ordem no conjunto base; não comprova igualdade de filtros ou registros"
   },
   {
    "ordem": 21,
@@ -536,7 +726,7 @@
    "buscas_c5": 4,
    "llm_c1": 5,
    "llm_c5": 5,
-   "pergunta_igual_pelo_conjunto": true
+   "criterio": "mesma ordem no conjunto base; não comprova igualdade de filtros ou registros"
   },
   {
    "ordem": 22,
@@ -547,7 +737,7 @@
    "buscas_c5": 1,
    "llm_c1": 2,
    "llm_c5": 2,
-   "pergunta_igual_pelo_conjunto": true
+   "criterio": "mesma ordem no conjunto base; não comprova igualdade de filtros ou registros"
   },
   {
    "ordem": 23,
@@ -558,7 +748,7 @@
    "buscas_c5": 2,
    "llm_c1": 2,
    "llm_c5": 2,
-   "pergunta_igual_pelo_conjunto": true
+   "criterio": "mesma ordem no conjunto base; não comprova igualdade de filtros ou registros"
   },
   {
    "ordem": 24,
@@ -569,7 +759,7 @@
    "buscas_c5": 4,
    "llm_c1": 6,
    "llm_c5": 6,
-   "pergunta_igual_pelo_conjunto": true
+   "criterio": "mesma ordem no conjunto base; não comprova igualdade de filtros ou registros"
   }
  ]
 }

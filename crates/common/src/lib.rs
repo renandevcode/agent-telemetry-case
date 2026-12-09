@@ -7,6 +7,8 @@ pub mod propagacao;
 
 use std::net::SocketAddr;
 
+use axum::http::StatusCode;
+use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
 use opentelemetry::{KeyValue, global};
@@ -22,15 +24,10 @@ fn ok() -> Json<Status> {
     Json(Status { status: "ok" })
 }
 
-/// Rotas comuns a todos os serviços. Liveness diz que o processo responde;
-/// readiness diz que o serviço está pronto para receber tráfego.
-///
-/// A prontidão verifica que o processo subiu. Cada serviço espera as dependências dele
-/// (PostgreSQL, OpenFGA) antes de atender, na sua própria inicialização.
+/// Saúde do processo. Cada serviço instala a própria `/ready` e verifica suas dependências.
 pub fn router() -> Router {
     Router::new()
         .route("/health", get(liveness))
-        .route("/ready", get(readiness))
         .fallback(error::not_found)
 }
 
@@ -48,19 +45,36 @@ async fn liveness() -> Json<Status> {
     .await
 }
 
-async fn readiness() -> Json<Status> {
+pub fn resposta_prontidao(pronto: bool) -> Response {
     let span = tracing::info_span!(
         "ops.probe",
         "ops.category" = "infra",
         "probe.kind" = "readiness"
     );
-    async {
+    span.in_scope(|| {
         record_probe("readiness");
-        tracing::info!("prontidão verificada");
-        ok()
+        let (codigo, status) = if pronto {
+            (StatusCode::OK, "ok")
+        } else {
+            (StatusCode::SERVICE_UNAVAILABLE, "indisponivel")
+        };
+        (codigo, Json(Status { status })).into_response()
+    })
+}
+
+/// Healthcheck do Compose sem instalar curl nas imagens da aplicação.
+pub async fn verificar_prontidao_local(porta: u16) -> Result<(), Box<dyn std::error::Error>> {
+    let cliente = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(5))
+        .build()?;
+    match cliente
+        .get(format!("http://127.0.0.1:{porta}/ready"))
+        .send()
+        .await
+    {
+        Ok(resposta) if resposta.status().is_success() => Ok(()),
+        _ => Err("serviço ainda não está pronto".into()),
     }
-    .instrument(span)
-    .await
 }
 
 /// Conta as sondagens. O atributo `ops.category` separa esta métrica da de tarefas.
@@ -124,6 +138,10 @@ mod tests {
 
     async fn get(path: &str) -> (StatusCode, serde_json::Value) {
         let response = router()
+            .route(
+                "/ready",
+                axum::routing::get(|| async { resposta_prontidao(true) }),
+            )
             .oneshot(Request::get(path).body(Body::empty()).unwrap())
             .await
             .unwrap();
@@ -167,7 +185,7 @@ mod testes_sondas {
     #[tokio::test]
     async fn sondas_sao_infra_e_nao_entram_em_metricas_de_tarefa() {
         let (captura, _guarda) = telemetry::captura::Captura::iniciar();
-        let app = router();
+        let app = router().route("/ready", get(|| async { resposta_prontidao(true) }));
         for caminho in ["/health", "/ready"] {
             let resposta = app
                 .clone()

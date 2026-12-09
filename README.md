@@ -36,21 +36,23 @@ Tempos medidos na instalação limpa de 02/12/2026 (máquina com 8 CPUs, disco d
    - `CURSOR_HMAC_KEY`: `openssl rand -hex 32`.
    - `AGENT_PORT`: use `18080` se a `8080` estiver ocupada (nesta máquina estava, com outro projeto).
    - `GRAFANA_PORT`: opcional, padrão `3000`, publicada só em `127.0.0.1`.
-3. **Baixar as imagens** (300 s; uma tentativa anterior caiu após 540 s por falha de rede):
-   `docker compose pull --ignore-buildable`
-4. **Construir sem cache** (391 s): `docker compose build --no-cache`. Com cache local, o tempo é menor; não medido.
-5. **Subir o banco, o OpenFGA e a observabilidade** (28 s): `docker compose up -d postgres openfga lgtm`
-6. **Carregar o CRM e as permissões** (7 s): `docker compose --profile seed run --rm seed load`.
-   Ele imprime `OPENFGA_STORE_ID` e `OPENFGA_MODEL_ID`: copie as duas linhas para o `.env`.
-   Antes disso, o Compose sobe sem essas variáveis (elas ficam vazias de propósito).
-7. **Subir tudo** (4 s): `docker compose up -d`
-8. **Conferir**: `curl -s http://127.0.0.1:18080/ready` deve responder 200. A busca fica só na rede interna:
-   `docker run --rm --network case-atlas_internal busybox:1.37 wget -qO- http://case-atlas-search-api-1:8081/ready`
+3. **Subir tudo, em um comando**: `scripts/subir.sh`. Ele baixa as imagens, constrói a aplicação, sobe banco,
+   OpenFGA e observabilidade, carrega o CRM e as permissões, grava os IDs do OpenFGA no `.env` e espera o agente
+   responder em `/ready`. Pode ser rodado de novo sem perder dados. Ao final imprime as URLs do agente e do Grafana.
+   Não apaga volumes. Código de saída 0 quer dizer que o ambiente está no ar.
+4. **Conferir**: `curl -s http://127.0.0.1:${AGENT_PORT:-8080}/ready` deve responder `{"status":"ok"}`. A busca fica só
+   na rede interna: `docker run --rm --network case-atlas_internal busybox:1.37 wget -qO- http://case-atlas-search-api-1:8081/ready`
    deve responder `{"status":"ok"}`.
+
+Os passos que o script executa, para quem quiser rodar à mão: `docker compose pull --ignore-buildable`;
+`docker compose build`; `docker compose up -d postgres openfga lgtm`; `docker compose --profile seed run --rm seed load`
+(copiar as linhas `OPENFGA_STORE_ID` e `OPENFGA_MODEL_ID` para o `.env`); `docker compose up -d --no-deps search-api agent`.
+Para atualizar apenas a aplicação, use `--no-deps`. O LGTM possui volumes; em instalações antigas, execute `scripts/persistir_lgtm.sh` antes de recriá-lo para preservar também `/var/tempo`.
+Os tempos abaixo são da instalação limpa com `build --no-cache`, que o script não usa.
 
 Tempo de instalação: cerca de 13 min medidos com as imagens base já baixadas, mais o tempo de rede dos pulls; a primeira tentativa levou 26 min com falha de rede. Log bruto em `evidence/e10/instalacao/tempos.log`.
 
-Se o volume do Postgres já existir com outra senha (por exemplo, de uma instalação anterior), o papel `openfga` não autentica. Rode `docker compose down -v` (apaga o volume deste projeto) e suba de novo.
+Se o volume do Postgres já existir com outra senha, recupere a configuração correspondente ao volume ou ajuste a credencial no banco preservando seus dados.
 
 ## Testes
 
@@ -62,20 +64,31 @@ docker compose --profile test run --rm tests                    # integração: 
 cargo clean                                                      # libera o disco depois dos testes
 ```
 
-Resultado medido na instalação limpa:
-- `cargo test --workspace`: 33, 9, 16, 7 e 5 testes passam, com 3, 12, 4 ignorados (os de integração e os com modelo real).
-- Integração (Compose): 2, 12 e 4 testes passam.
-- `fmt` e `clippy` passam, sem avisos.
+Validação integrada em 08/12/2026:
+
+- `cargo test --locked --offline --workspace`: 103 aprovados e 25 ignorados.
+- Integração Docker: 23 aprovados, com PostgreSQL, OpenFGA, busca e LGTM reais e modelo simulado.
+- Teste OTLP repetido após corrigir a persistência do Tempo; trace, métrica e logs preservados após recriação controlada do LGTM.
+- `fmt`, `clippy -D warnings`, ShellCheck e configuração do Compose passaram. Detalhes no WORKLOG.
 
 O teste de isolamento com o modelo real (`tests-real`) gasta crédito e não está nesta lista.
+
+## Ferramentas em Rust e análises em Python
+
+O driver de carga (`carga`) e a ferramenta de alertas (`alertas`) são Rust, no crate `crates/carga`, como pede o
+plano. Os scripts de análise em `carga/*.py` continuam em Python, com biblioteca padrão. O plano exige justificar
+outra linguagem. O motivo registrado: as análises foram escritas depois da versão medida, para ler as evidências
+sem tocar no código do agente, e Python era o mais direto para isso. Não está registrado por que Python e não Rust
+para as análises; essa escolha ainda precisa ser confirmada.
 
 ## Carga em dois níveis (smoke)
 
 Use o conjunto `piloto` (5 tarefas) com concorrência 1 e 5. Para a medição completa, use `base` (25 tarefas).
 
 ```sh
-python3 -I carga/carga.py --conjunto piloto --concorrencia 1 --saida evidence/e10/smoke-c1 --agente http://127.0.0.1:18080
-python3 -I carga/carga.py --conjunto piloto --concorrencia 5 --saida evidence/e10/smoke-c5 --agente http://127.0.0.1:18080
+cargo build -q --release -p carga   # uma vez, antes da medição
+target/release/carga --conjunto piloto --concorrencia 1 --saida evidence/e10/smoke-c1 --agente http://127.0.0.1:18080
+target/release/carga --conjunto piloto --concorrencia 5 --saida evidence/e10/smoke-c5 --agente http://127.0.0.1:18080
 ```
 
 Resultado medido: 5 de 5 tarefas `ok` em cada nível. Duração do conjunto: 14 s (c=1) e 4 s (c=5). Custo: cerca de US$ 0,0001,
@@ -94,10 +107,41 @@ Os comandos para explorar a pilha, com saída esperada e custo, estão em `docs/
 Grafana em `http://127.0.0.1:${GRAFANA_PORT:-3000}`, em **Explore**: fontes `tempo`, `prometheus` e `loki`.
 As consultas prontas estão em `docs/consultas_demo.md`. Os alertas ficam em **Alerting → Alert rules → pasta Atlas**.
 
+## Avisos no Slack
+
+1. Crie um webhook de entrada no Slack (app com *Incoming Webhooks* ativo, canal escolhido) e copie a URL.
+2. Coloque a URL no `.env`, na linha `SLACK_WEBHOOK_URL=`. Ela é um segredo: não a cole em chats nem em arquivos versionados.
+3. Com o `lgtm` no ar, rode `scripts/configura_slack.sh`. Ele grava o contato `atlas-slack` e aponta a rota padrão do Grafana para ele.
+
+Limitação medida: o Grafana só aceita o webhook em `settings.endpointUrl`. Por isso a URL fica guardada no banco do Grafana, em texto, e aparece para quem abrir o contato na interface. Esse banco fica dentro do contêiner, em um Grafana local, mas a URL ainda deve ser tratada como segredo. Se a URL vazar, remova o webhook no Slack e gere outro.
+
 ## SLOs e alertas
 
 `docs/slo.md`: quatro SLIs com alvos e a conta de cada um, três alertas com o limiar e o runbook, e a validação
 sobre o histórico.
+
+O agente exige a migração `0002_agent_task_runs.sql`, aplicada pelo `seed` na subida.
+Ele confirma a aceitação no PostgreSQL antes de chamar o modelo. Sem registro disponível,
+`/ready` e novas tarefas retornam 503. O registro guarda somente metadados técnicos e consumo.
+
+```bash
+docker compose exec agent agent --resumo-tarefas
+docker compose exec agent agent --consultar-tarefa UUID_DO_X_REQUEST_ID
+```
+
+O resumo consolida aceitações dos últimos 28 dias cujo prazo já venceu, inclusive falhas e
+resultados desconhecidos após interrupção. Exclui usuários rejeitados e distingue sucesso de
+sucesso em até 6 s, medidos da aceitação à conclusão persistida. Sem denominador, as frações
+são `null`. Não comprova correção da resposta nem recebimento pelo cliente. O `request_id`
+correlaciona execuções; repetir a requisição não deduplica nem impede nova cobrança.
+
+As métricas `atlas.tarefa.aceitas`, `atlas.tarefa.finalizadas`, `atlas.tarefa.em_andamento`
+e `atlas.tarefa.resultados_desconhecidos` ajudam no diagnóstico, mas podem perder incrementos
+numa queda antes da exportação. A coorte persistida é a referência para auditoria. O A1 usa
+términos confirmados e desconhecidos reconciliados na janela; A2 continua sendo p95 do executor
+entre sucessos. `atlas.llm.uso_cobertura` informa, por campo e resultado da tentativa, se o
+provedor informou consumo: zero informado e valor ausente são distintos. Registros operacionais
+finalizados são removidos após 35 dias; métricas têm retenção de 30 dias e traces e logs de 14 dias.
 
 ## Evidência
 
@@ -115,21 +159,21 @@ sobre o histórico.
 - **Cursor assinado.** O cursor de paginação é assinado com `CURSOR_HMAC_KEY`. Cursor de outros filtros ou de outro
   usuário é rejeitado.
 - **Identidade vinda da tarefa.** O usuário vem da tarefa, e não do texto da pergunta.
-- **Telemetria sem conteúdo.** Não sai pergunta, resposta, conteúdo do CRM, ID de registro nem e-mail. Usuário aparece
-  só como HMAC.
+- **Telemetria sem conteúdo.** Não sai pergunta, resposta, conteúdo do CRM, ID de registro nem e-mail. A telemetria do agente e da
+  busca não tem atributo de usuário. Exceções fora da tarefa: o log de divergência do `seed` grava o UUID de um
+  usuário sintético, e a carga grava em `evidence/` um hash truncado do e-mail sintético.
 - **Modelo e provedor fixados.** Provedor `mistral/zdr`, sem fallback: se ele não atender, a chamada falha.
 
 ## Limitações conhecidas
 
-- Sem destino de notificação (contact point): os alertas aparecem no Grafana, mas nenhum aviso sai.
+- O ambiente validado possui contato Slack. As verificações locais usam silêncio temporário; configurar um contato não comprova entrega de notificação.
 - A busca não ordena por valor.
 - O agente não pagina sozinho: a próxima página depende de a pessoa pedi-la.
-- A completude usa um proxy (chamadas ao modelo que terminam por `length`), não a resposta final.
-- As métricas são exportadas a cada 60 s, e o histograma tem buckets grossos perto de 5 s.
+- A completude técnica usa respostas finais; não mede correção semântica nem qualidade no domínio.
+- As métricas são exportadas a cada 10 s; histogramas incluem 6 s, mas o p95 ainda é interpolado.
 - Não há rótulo de concorrência nas métricas: c=1 e c=5 se separam pelas janelas de cada rodada.
 - Os contadores incluem tráfego de teste.
-- O arquivo de alertas é montado no serviço `lgtm`. Um `docker compose up -d` sem `--no-deps` recria o `lgtm`,
-  que não tem volume: traces e métricas se perdem. Use `docker compose up -d --no-deps <serviço>` nos serviços da aplicação.
+- O LGTM usa volumes persistentes em `/data` e `/var/tempo` (live-store/WAL do Tempo 3). Persistência não substitui backup; a migração de uma instalação antiga é tratada por `scripts/persistir_lgtm.sh`.
 
 ## Chave do OpenRouter
 

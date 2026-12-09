@@ -432,3 +432,126 @@ async fn arvore_de_spans_da_busca_fica_aninhada() {
         .expect("busca.examinados registrado");
     assert_eq!(checks.len() as u64, examinados);
 }
+
+#[tokio::test]
+#[ignore = "integração: requer PostgreSQL e OpenFGA com a carga do seed"]
+async fn prontidao_rejeita_ids_obsoletos_sem_aceitar_tarefas() {
+    use axum::{body::Body, http::Request};
+    use tower::ServiceExt;
+    let (estado, _) = ambiente().await;
+    for (mut estado, esperado) in [(estado.clone(), 200), (estado, 503)] {
+        if esperado == 503 {
+            estado.store = "00000000000000000000000000".into();
+        }
+        let app = common::router().merge(crate::http::rotas(estado));
+        let health = app
+            .clone()
+            .oneshot(Request::get("/health").body(Body::empty()).expect("pedido"))
+            .await
+            .expect("health");
+        assert_eq!(health.status(), 200);
+        let ready = app
+            .oneshot(Request::get("/ready").body(Body::empty()).expect("pedido"))
+            .await
+            .expect("ready");
+        assert_eq!(ready.status(), esperado);
+    }
+}
+
+#[tokio::test]
+#[ignore = "integração: requer PostgreSQL e OpenFGA com a carga do seed"]
+async fn privacidade_dos_tres_sinais_com_busca_e_autorizacao_reais() {
+    use axum::{body::Body, http::Request};
+    use tower::ServiceExt;
+    let (estado, pool) = ambiente().await;
+    let u = usuario(&pool, 0, 0).await;
+    let (captura, _guarda) = telemetry::captura::Captura::iniciar();
+    let resposta_http = crate::http::rotas(estado.clone())
+        .oneshot(
+            Request::post("/records/search")
+                .header("content-type", "application/json")
+                .header("x-user-id", u.to_string())
+                .header(
+                    "traceparent",
+                    "00-0123456789abcdef0123456789abcdef-0123456789abcdef-01",
+                )
+                .body(Body::from("{\"limite\":2}"))
+                .expect("pedido com contexto distribuído"),
+        )
+        .await
+        .expect("busca HTTP real");
+    assert_eq!(resposta_http.status(), 200);
+    let resultado = busca::buscar(&estado, u, &Filtros::default(), 2, None, 500)
+        .await
+        .expect("busca real");
+    assert!(
+        !resultado.registros.is_empty(),
+        "teste precisa observar conteúdo real do CRM"
+    );
+    let marca = "MARCA-FILTRO-PRIVADO-08DEZ";
+    let filtros = Filtros {
+        texto: Some(marca.into()),
+        ..Filtros::default()
+    };
+    busca::buscar(&estado, u, &filtros, 2, None, 500)
+        .await
+        .expect("filtro sem resultado");
+    let mut sem_modelo = estado;
+    sem_modelo.modelo = "00000000000000000000000000".into();
+    let resposta = crate::http::rotas(sem_modelo)
+        .oneshot(
+            Request::post("/records/search")
+                .header("content-type", "application/json")
+                .header("x-user-id", u.to_string())
+                .body(Body::from("{\"limite\":2}"))
+                .expect("pedido"),
+        )
+        .await
+        .expect("resposta");
+    assert_eq!(resposta.status(), 503);
+    let texto = captura.texto_exportado();
+    for proibido in [
+        marca.to_string(),
+        u.to_string(),
+        "usuario.t01.u01@example.invalid".into(),
+    ]
+    .into_iter()
+    .chain(resultado.registros.iter().flat_map(|r| {
+        [
+            r.id.to_string(),
+            r.titulo.clone(),
+            r.empresa.clone(),
+            r.descricao.clone(),
+        ]
+    })) {
+        assert!(
+            !texto.contains(&proibido),
+            "dado privado saiu na busca real"
+        );
+    }
+    assert!(captura.chaves_fora_da_lista().is_empty());
+    assert!(
+        !captura.atributos_de_metricas().is_empty(),
+        "métricas devem ser capturadas"
+    );
+    let spans = captura.spans.get_finished_spans().expect("spans");
+    assert!(
+        spans.iter().any(|s| s.name == "openfga.check"
+            && s.span_context.trace_id().to_string() == "0123456789abcdef0123456789abcdef"),
+        "o check real deve preservar o trace recebido por HTTP"
+    );
+    assert!(
+        spans.iter().any(|s| s
+            .attributes
+            .iter()
+            .any(|kv| kv.key.as_str() == "authorization.erro_categoria"
+                && kv.value.as_str() == "modelo_inexistente")),
+        "a falha deve manter categoria técnica sem corpo livre"
+    );
+    let logs = captura.logs.get_emitted_logs().expect("logs");
+    assert!(!logs.is_empty(), "falha de autorização deve emitir log");
+    assert!(
+        logs.iter().all(|l| l.record.trace_context().is_some()),
+        "logs de erro devem ter contexto"
+    );
+}

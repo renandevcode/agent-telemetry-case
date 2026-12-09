@@ -2,7 +2,7 @@
 
 Fonte única: `evidence/e8/analise.json` (B1 x A2, pareado; bootstrap de 2000 reamostragens, semente 42)
 e a comparação A3 x A2 abaixo (mesmo método, `carga/analise_e8.py`, com uma rodada A3).
-Preços para tokens equivalentes, sem desconto de cache: entrada US$ 0,15/M, saída US$ 0,60/M.
+Preços históricos de referência para estimar tokens equivalentes, sem desconto de cache (não são cobrança observada nem cotação atual): entrada US$ 0,15/M, saída US$ 0,60/M.
 
 ## Resposta final (completude, SLI c)
 
@@ -15,16 +15,22 @@ Preços para tokens equivalentes, sem desconto de cache: entrada US$ 0,15/M, sa�
 B1 tem 100 tarefas; uma falhou por saldo externo e não entra como resposta final. As rodadas do
 `-saldo-falhou` ficam fora desta conta.
 
-## Latência por tarefa (cliente, pareado por ordem)
+## Latência por tarefa: população completa por concorrência
 
-| Medida | B1 | A2 |
-|---|---|---|
-| p50 da tarefa (c=1 e c=5 juntos) | 3,64 s | 2,86 s |
-| p95 da tarefa (c=1 e c=5 juntos) | 10,63 s | 4,69 s |
-| p50 do modelo (`llm.call`) | 1132,6 ms | 946,1 ms |
-| p95 do modelo | 3453,9 ms | 2633,4 ms |
+Cada variante contém duas rodadas de 25 tarefas em cada concorrência. As latências abaixo incluem somente sucessos; as falhas são mostradas separadamente. p50: mediana convencional; p95: posto mais próximo.
 
-Diferença pareada, A2 menos B1 (pares com a mesma sequência de buscas):
+| Concorrência | Variante | OK/falhas | p50 (s) | p95 (s) |
+|---|---|---|---|---|
+| 1 | B1 | 50/0 | 3.565 | 10.628 |
+| 1 | A2 | 50/0 | 2.836 | 4.320 |
+| 5 | B1 | 49/1 | 3.784 | 10.145 |
+| 5 | A2 | 50/0 | 3.032 | 4.694 |
+
+B1 inclui uma falha em c=5. O consumo conhecido dessa tarefa soma US$ 0,00175308, mas uma de suas três tentativas não informou consumo; essa soma é parcial. A rodada substituída `A2-c5-r2-saldo-falhou` tem 25 falhas e fica explicitamente fora da comparação principal, com seus dados preservados no agregado. Essas exclusões de experimento não autorizam retirar falhas de produção do SLI.
+
+## Seleção pareada: análise complementar
+
+Diferença pareada, A2 menos B1 (pares com a mesma sequência de contagens retornados/examinados):
 
 | Nível | Pares | Média (IC 95%) | Mediana (IC 95%) |
 |---|---|---|---|
@@ -44,7 +50,7 @@ nesta conta: ele tem atraso de minutos.
 
 ## A3 (uma rodada só, c=5): indicativo
 
-Pareamento com `evidence/e8/A2-c5-r1` (24 pares, mesma sequência de buscas, ambas `ok`):
+Pareamento com `evidence/e8/A2-c5-r1` (24 pares, mesma sequência de contagens retornados/examinados, ambas `ok`):
 
 - Duração: **−0,46 s** por tarefa (IC 95%: −0,73 a −0,18), A3 menos A2.
 - Saída: −17 tokens em média.
@@ -55,8 +61,8 @@ Não há comparação de A3 em c=1: não foi rodada.
 
 ## O que isso permite afirmar
 
-- A2 reduziu duração e custo por tarefa em c=1 e c=5, com intervalos que não cruzam zero.
+- Na seleção pareada, A2 teve menor duração média e menor custo normalizado por tarefa em c=1 e c=5, com intervalos que não cruzam zero. A igualdade das contagens não comprova filtros, cursores ou registros idênticos; não demonstra efeito causal. O bootstrap por tarefa não modela agrupamento por pergunta ou rodada.
 - A2 quase eliminou a resposta cortada (2 em 100, contra 54 em 99 da B1).
-- A3 tem o mesmo efeito de duração e custo que a A2, mas com uma rodada. O intervalo reflete só os
+- A3 apresenta associação com menor duração e custo na seleção observada, mas com uma rodada. O intervalo reflete só os
   pares dentro dessa rodada, não a variação entre rodadas. Não é replicação.
 - Não há intervalo de confiança para a completude: as contagens são pequenas (99 e 100 respostas).

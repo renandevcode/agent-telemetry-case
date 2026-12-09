@@ -1,0 +1,11 @@
+{
+  "concorrencia": 1,
+  "conjunto": "demo",
+  "fim_run_utc": "2026-12-07T07:23:03+00:00",
+  "inicio_run_utc": "2026-12-07T07:22:57+00:00",
+  "por_status": {
+    "falha_dependencia": 2,
+    "ok": 1
+  },
+  "tarefas": 3
+}

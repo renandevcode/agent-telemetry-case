@@ -6,31 +6,46 @@ Grava `tabela.md` em cada pasta e imprime na tela.
 p95 com n=25 é indicativo (nearest-rank).
 """
 import json
+import math
 import pathlib
+import runpy
 import statistics
 import sys
 
 RAIZ = pathlib.Path(__file__).resolve().parent.parent
-ETAPAS = [("llm (llm.call)", "llm_ms"), ("busca (tool.search_records)", "busca_ms"),
+METODOS = {"p50": "mediana convencional: média dos dois centrais quando n é par",
+           "p95": "posto mais próximo: valor ordenado na posição ceil(0.95*n)",
+           "vazio": "null; ausência não é zero"}
+ETAPAS = [("llm fora da busca (união temporal)", "llm_fora_busca_ms"), ("busca (união de tool.search_records)", "busca_ms"),
           ("  autorização (authorization.phase)", "authorization_ms"),
           ("    openfga.check (dentro de autorização)", "openfga_ms"),
           ("  banco (db.acquire+db.query, dentro de busca)", "db_ms"),
-          ("retry.wait", "retry_wait_ms"), ("resto da tarefa (total - llm - busca - retry)", "resto_ms"),
+          ("retry.wait (inclusivo; não aditivo)", "retry_wait_ms"),
+          ("retry fora de llm/busca", "retry_fora_etapas_ms"),
+          ("resto da tarefa (total - união llm/busca/retry)", "resto_ms"),
           ("total (agent.task)", "total_ms")]
 
 
 def p(valores, q):
+    """p50 = mediana convencional; demais quantis = posto mais próximo (ceil(q*n))."""
     v = sorted(valores)
-    k = max(0, min(len(v) - 1, int(round(q * len(v) + 0.5)) - 1))
-    return v[k]
+    if not v:
+        return None
+    if q == .5:
+        return statistics.median(v)
+    return v[max(0, min(len(v) - 1, math.ceil(q * len(v)) - 1))]
+
 
 
 def resumir(pasta):
-    etapas = [json.loads(l) for l in (RAIZ / pasta / "etapas.jsonl").read_text(encoding="utf-8").splitlines()]
+    etapas = carregar_etapas(RAIZ / pasta)
     tarefas = {json.loads(l)["ordem"]: json.loads(l) for l in (RAIZ / pasta / "tarefas.jsonl").read_text(encoding="utf-8").splitlines()}
     et = [e for e in etapas if not e.get("sem_trace")]
     total_soma = sum(e["total_ms"] for e in et)
     out = [f"## {pasta}", "", f"n = {len(et)} tarefas com trace", "",
+           "p50: mediana convencional; p95: posto mais próximo. Cada amostra é uma tarefa.",
+           "Autorização, checks e banco são somas internas por tarefa; não são medidas por chamada.",
+           "Somente llm fora da busca + busca + retry fora das etapas + resto decompõem o total.", "",
            "| Etapa | p50 (ms) | p95 (ms, indicativo) | máx (ms) | fração do total |", "|---|---|---|---|---|"]
     for nome, chave in ETAPAS:
         v = [e[chave] for e in et]
@@ -52,6 +67,27 @@ def resumir(pasta):
             f"| custo informado, soma (USD) | {sum(custo):.8f} |",
             f"| status | {st} |", ""]
     return "\n".join(out)
+
+
+def carregar_etapas(pasta):
+    """Recalcula somente em memória: nunca regrava etapas ou traces históricos."""
+    extrair = runpy.run_path(str(RAIZ / "carga/etapas.py"))["etapas"]
+    tarefas = [json.loads(l) for l in (pasta / "tarefas.jsonl").read_text(encoding="utf-8").splitlines()]
+    saida = []
+    for t in tarefas:
+        caminho = pasta / "traces" / f"{t.get('trace_id')}.json"
+        if not caminho.exists():
+            saida.append(dict(t, sem_trace=True))
+            continue
+        saida.append(dict(t, **extrair(json.loads(caminho.read_text(encoding="utf-8")))))
+    return saida
+
+
+def composicao_conjuntos():
+    from collections import Counter
+    conjuntos = json.loads((RAIZ / "carga/conjuntos.json").read_text(encoding="utf-8"))
+    return {nome: {"total": len(itens), "por_tipo": dict(Counter(x["tipo"] for x in itens))}
+            for nome, itens in conjuntos["conjuntos"].items()}
 
 
 if __name__ == "__main__":

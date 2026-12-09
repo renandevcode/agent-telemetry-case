@@ -4,8 +4,9 @@
 # Uso: carga/demo.sh   (a porta vem de AGENT_PORT, padrão 8080)
 set -eu
 cd "$(dirname "$0")/.."
-SAIDA=evidence/demo
-python3 -I carga/carga.py --conjunto demo --concorrencia 1 --saida "$SAIDA" \
+SAIDA="evidence/demo-$(date -u +%Y%m%dT%H%M%SZ)"
+cargo build -q --release -p carga
+target/release/carga --conjunto demo --concorrencia 1 --saida "$SAIDA" \
   --agente "http://127.0.0.1:${AGENT_PORT:-8080}"
 python3 -I - "$SAIDA" <<'PY'
 import json, pathlib, sys

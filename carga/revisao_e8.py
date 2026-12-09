@@ -16,6 +16,7 @@ resposta do modelo. A busca não informa total; "página cheia" (20 registros, l
 import json
 import pathlib
 import re
+import subprocess
 import sys
 import time
 import urllib.error
@@ -23,10 +24,30 @@ import urllib.request
 
 RAIZ = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ / "carga"))
-import carga  # noqa: E402  (usuarios_por_email e email_da_tarefa)
 import etapas_e8  # noqa: E402  (buscar: trace do Tempo pelo ID)
 
 AGENTE = "http://127.0.0.1:8090"
+
+# Cópias das duas funções do antigo carga/carga.py (removido ao migrar o driver para Rust).
+# A regra é a mesma do crate carga (email_da_tarefa): 5 equipes e 10 posições.
+def usuarios_por_email():
+    saida = subprocess.run(
+        ["docker", "compose", "exec", "-T", "postgres", "psql", "-U", "atlas", "-d", "crm", "-tAc",
+         "SELECT email || '|' || id FROM users WHERE email LIKE 'usuario.t%'"],
+        cwd=RAIZ, capture_output=True, text=True, check=True,
+    ).stdout
+    mapa = {}
+    for linha in saida.splitlines():
+        if "|" in linha:
+            email, uid = linha.split("|", 1)
+            mapa[email.strip()] = uid.strip()
+    return mapa
+
+
+def email_da_tarefa(ordem):
+    equipe = ordem % 5 + 1
+    posicao = (ordem // 5) % 10 + 1
+    return f"usuario.t{equipe:02d}.u{posicao:02d}@example.invalid", equipe
 LIMITE_PADRAO = 20
 LIMITES_DE_PAGINA = (20, 100)  # limite padrão e máximo; o modelo pode escolher outro
 ESTRATOS = [("listagem", "ampla", 4), ("sem resultado", "sem_resultado", 4), ("multipágina", "multipagina", 4)]
@@ -116,10 +137,10 @@ def contagens_da_resposta(texto, buscas):
 
 def main():
     contagens = "--contagens" in sys.argv
-    mapa = carga.usuarios_por_email()
+    mapa = usuarios_por_email()
     totais = {"respostas": 0, "numero_sem_fonte": 0, "tamanho_de_pagina_como_total": 0, "respostas_com_busca_cheia_sem_aviso": 0}
     for numero, (rotulo, ordem, item) in enumerate(pergunta_por_estrato(), 1):
-        email, equipe = carga.email_da_tarefa(ordem)
+        email, equipe = email_da_tarefa(ordem)
         dados = perguntar(mapa[email], item["pergunta"])
         if "resposta" not in dados:
             totais["falhas"] = totais.get("falhas", 0) + 1
