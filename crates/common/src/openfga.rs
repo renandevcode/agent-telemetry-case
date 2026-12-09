@@ -44,6 +44,27 @@ pub struct Client {
 }
 
 impl Client {
+    /// Verifica a configuração usada pela busca, além da saúde do servidor. Um OpenFGA
+    /// saudável com IDs antigos causava 503 só ao consultar o primeiro registro.
+    pub async fn modelo_disponivel(&self, store: &str, modelo: &str) -> bool {
+        let pedido = self
+            .http
+            .get(format!(
+                "{}/stores/{store}/authorization-models/{modelo}",
+                self.base
+            ))
+            .timeout(Duration::from_secs(2));
+        match pedido.send().await {
+            Ok(resposta) if resposta.status().is_success() => {
+                match resposta.json::<Value>().await {
+                    Ok(corpo) => corpo["authorization_model"]["id"].as_str() == Some(modelo),
+                    Err(_) => false,
+                }
+            }
+            _ => false,
+        }
+    }
+
     pub fn new(base: &str) -> Result<Self, reqwest::Error> {
         // Timeout explícito: o seed não pode ficar pendurado em uma chamada.
         let http = reqwest::Client::builder()
@@ -213,19 +234,40 @@ impl Client {
             "openfga.operation" = "check",
             "openfga.allowed" = tracing::field::Empty,
             "authorization.resultado" = tracing::field::Empty,
+            "authorization.http_status" = tracing::field::Empty,
+            "authorization.erro_categoria" = tracing::field::Empty,
             "otel.status_code" = tracing::field::Empty
         );
         let inicio = Instant::now();
         let decisao: Result<bool, Box<dyn Error>> = async {
-            let value: Value = self
+            let resposta = self
                 .http
                 .post(format!("{}/stores/{store_id}/check", self.base))
                 .json(&body)
                 .send()
-                .await?
-                .error_for_status()?
-                .json()
-                .await?;
+                .await
+                .inspect_err(|erro| {
+                    span.record(
+                        "authorization.erro_categoria",
+                        if erro.is_timeout() { "timeout" } else { "rede" },
+                    );
+                })?;
+            let codigo = resposta.status();
+            span.record("authorization.http_status", u64::from(codigo.as_u16()));
+            if !codigo.is_success() {
+                let corpo = resposta.json::<Value>().await.unwrap_or(Value::Null);
+                let categoria = match corpo["code"].as_str() {
+                    Some("store_id_not_found") => "store_inexistente",
+                    Some("authorization_model_not_found") => "modelo_inexistente",
+                    _ if codigo.is_server_error() => "http_5xx",
+                    _ => "http_4xx",
+                };
+                span.record("authorization.erro_categoria", categoria);
+                return Err("OpenFGA recusou a checagem".into());
+            }
+            let value: Value = resposta.json().await.inspect_err(|_| {
+                span.record("authorization.erro_categoria", "formato");
+            })?;
             let allowed = value["allowed"]
                 .as_bool()
                 .ok_or("resposta de check sem campo allowed")?;
@@ -302,6 +344,74 @@ mod tests {
     use super::*;
     use axum::{Json, Router, routing::post};
     use tokio::net::TcpListener;
+
+    #[tokio::test]
+    async fn prontidao_exige_modelo_configurado_e_resposta_valida() {
+        use axum::routing::get;
+        let app = Router::new().route(
+            "/stores/loja/authorization-models/{modelo}",
+            get(
+                |axum::extract::Path(modelo): axum::extract::Path<String>| async move {
+                    if modelo == "atual" {
+                        (
+                            axum::http::StatusCode::OK,
+                            Json(json!({"authorization_model": {"id": "atual"}})),
+                        )
+                    } else {
+                        (
+                            axum::http::StatusCode::NOT_FOUND,
+                            Json(json!({"code": "authorization_model_not_found"})),
+                        )
+                    }
+                },
+            ),
+        );
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("porta");
+        let endereco = listener.local_addr().expect("endereço");
+        tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+        let cliente = Client::new(&format!("http://{endereco}")).expect("cliente");
+        assert!(cliente.modelo_disponivel("loja", "atual").await);
+        assert!(!cliente.modelo_disponivel("loja", "antigo").await);
+        assert!(!cliente.modelo_disponivel("inexistente", "atual").await);
+    }
+
+    #[tokio::test]
+    async fn prontidao_recusa_corpo_invalido_id_divergente_e_timeout() {
+        use axum::routing::get;
+        let app = Router::new().route(
+            "/stores/loja/authorization-models/{modelo}",
+            get(
+                |axum::extract::Path(modelo): axum::extract::Path<String>| async move {
+                    match modelo.as_str() {
+                        "lento" => {
+                            tokio::time::sleep(Duration::from_secs(10)).await;
+                            r#"{"authorization_model":{"id":"lento"}}"#
+                        }
+                        "divergente" => r#"{"authorization_model":{"id":"outro"}}"#,
+                        _ => "nao e JSON",
+                    }
+                },
+            ),
+        );
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("porta");
+        let endereco = listener.local_addr().expect("endereço");
+        let servidor = tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+        let cliente = Client::new(&format!("http://{endereco}")).expect("cliente");
+        for modelo in ["invalido", "divergente", "lento"] {
+            let pronto = tokio::time::timeout(
+                Duration::from_secs(4),
+                cliente.modelo_disponivel("loja", modelo),
+            )
+            .await
+            .expect("sonda deve terminar dentro do limite curto");
+            assert!(!pronto, "{modelo}");
+        }
+        servidor.abort();
+    }
 
     // Servidor que responde só depois de um atraso, para o check ficar pendente.
     async fn decisao_atrasada() -> Json<Value> {

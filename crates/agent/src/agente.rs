@@ -22,6 +22,8 @@ pub const PROMPT_SISTEMA: &str = "Você responde perguntas sobre registros do CR
 pub struct Estado {
     pub http: reqwest::Client,
     pub config: Config,
+    // None só nos testes locais do loop; a inicialização de produção exige o banco.
+    pub registro: Option<crate::registro::Registro>,
 }
 
 /// Resultado final da tarefa. Os códigos são os que a API expõe.
@@ -69,6 +71,7 @@ pub struct Contagem {
     pub argumentos_invalidos: u64,
     pub retentativas: u64,
     pub totais: Totais,
+    modelo_em_voo: bool,
     /// IDs de registros que a busca devolveu ao modelo. Existe só para o teste de isolamento
     /// verificar a permissão. Nunca vai para a resposta, para log ou para a telemetria.
     pub ids_devolvidos: Vec<Uuid>,
@@ -82,6 +85,7 @@ impl Contagem {
             argumentos_invalidos: 0,
             retentativas: 0,
             totais: Totais::zerado(),
+            modelo_em_voo: false,
             ids_devolvidos: Vec::new(),
         }
     }
@@ -113,7 +117,12 @@ pub async fn executar(estado: &Estado, usuario: Uuid, pergunta: &str) -> Execuca
     let fim =
         match tokio::time::timeout(limite, rodar(estado, usuario, pergunta, &mut contagem)).await {
             Ok(fim) => fim,
-            Err(_) => Fim::Tempo,
+            Err(_) => {
+                if contagem.modelo_em_voo {
+                    contagem.totais.marcar_indisponivel();
+                }
+                Fim::Tempo
+            }
         };
 
     let (status, resposta, motivo) = match fim {
@@ -181,7 +190,10 @@ async fn rodar(estado: &Estado, usuario: Uuid, pergunta: &str, contagem: &mut Co
 
         if chamadas.is_empty() {
             return match mensagem["content"].as_str() {
-                Some(texto) if !texto.trim().is_empty() => Fim::Resposta(texto.to_string()),
+                Some(texto) if !texto.trim().is_empty() => {
+                    metricas::resposta_final(resposta.motivo_fim);
+                    Fim::Resposta(texto.to_string())
+                }
                 _ => Fim::Dependencia("modelo não devolveu texto".into()),
             };
         }
@@ -234,11 +246,24 @@ async fn chamar_modelo(
             "otel.status_code" = tracing::field::Empty
         );
         let inicio = Instant::now();
+        let mut cobertura = metricas::CoberturaTentativa::nova();
+        contagem.modelo_em_voo = true;
         let resultado = openrouter::chamar(&estado.http, &estado.config, corpo)
             .instrument(span.clone())
             .await;
+        contagem.modelo_em_voo = false;
+        cobertura.resultado = match &resultado {
+            Ok(resposta) => {
+                cobertura.uso = resposta.uso;
+                "ok"
+            }
+            Err(ErroModelo::Transitorio(..)) => "erro_transitorio",
+            Err(ErroModelo::Permanente(..)) => "erro_permanente",
+        };
+        drop(cobertura);
         let duracao = inicio.elapsed();
         if let Err(erro) = &resultado {
+            contagem.totais.marcar_indisponivel();
             registrar_erro(&span, erro);
         }
         match resultado {

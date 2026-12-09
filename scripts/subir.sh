@@ -5,6 +5,7 @@
 # Uso: scripts/subir.sh
 # Pré-requisito: .env preenchido (ver .env.example). O script nunca imprime valores de segredo.
 set -euo pipefail
+SECONDS=0
 
 # Vai para a raiz do repositório, para o compose achar o compose.yaml e o .env.
 cd "$(dirname "$0")/.."
@@ -25,7 +26,8 @@ grava_no_env() {
     if grep -q "^${chave}=" .env; then
         sed -i "s|^${chave}=.*|${chave}=${valor}|" .env
     else
-        printf '%s=%s\n' "$chave" "$valor" >> .env
+        # Também funciona quando a última linha existente não termina em newline.
+        printf '\n%s=%s\n' "$chave" "$valor" >> .env
     fi
 }
 
@@ -33,37 +35,45 @@ echo "1/6 Baixando imagens"
 docker compose pull --ignore-buildable
 
 echo "2/6 Construindo a aplicação"
-docker compose build
+docker compose build agent
 
 echo "3/6 Subindo banco, OpenFGA e observabilidade"
-docker compose up -d postgres openfga lgtm
+bash scripts/persistir_lgtm.sh
+docker compose up -d --wait --wait-timeout 180 postgres openfga lgtm
 
 echo "4/6 Carregando o CRM e as permissões"
 # A saída do seed traz as linhas OPENFGA_STORE_ID=... e OPENFGA_MODEL_ID=...
-saida_seed="$(docker compose --profile seed run --rm seed load)"
+saida_seed="$(docker compose --profile seed run --rm --no-deps seed load)"
 store="$(printf '%s\n' "$saida_seed" | sed -n 's/^OPENFGA_STORE_ID=//p' | tail -n 1)"
 modelo="$(printf '%s\n' "$saida_seed" | sed -n 's/^OPENFGA_MODEL_ID=//p' | tail -n 1)"
-if [ -z "$store" ] || [ -z "$modelo" ]; then
-    echo "O seed não imprimiu OPENFGA_STORE_ID e OPENFGA_MODEL_ID. Veja a saída acima." >&2
+if [[ ! "$store" =~ ^[0-9A-HJKMNP-TV-Z]{26}$ ]] || [[ ! "$modelo" =~ ^[0-9A-HJKMNP-TV-Z]{26}$ ]]; then
+    echo "O seed não retornou IDs válidos para OPENFGA_STORE_ID e OPENFGA_MODEL_ID. Confira os logs do serviço seed." >&2
     exit 1
 fi
 grava_no_env OPENFGA_STORE_ID "$store"
 grava_no_env OPENFGA_MODEL_ID "$modelo"
+# O ambiente do shell prevalece sobre .env no Compose. O par retornado pelo seed
+# precisa valer também quando havia IDs antigos exportados no terminal.
+export OPENFGA_STORE_ID="$store" OPENFGA_MODEL_ID="$modelo"
 echo "IDs do OpenFGA gravados no .env."
+docker compose --profile seed run --rm --no-deps seed verify
 
 echo "5/6 Subindo a busca e o agente"
-# --no-deps: não recria o lgtm (ele não tem volume; recriar perde traces e métricas).
-docker compose up -d --no-deps search-api agent
+# O seed pode ter encontrado outra store após restaurar/trocar o banco: o Compose
+# recria a busca com os IDs recém-gravados e espera a prontidão real das dependências.
+docker compose up -d --no-deps --no-build --wait --wait-timeout 180 search-api
+docker compose up -d --no-deps --no-build --wait --wait-timeout 180 agent
 
 echo "6/6 Esperando o agente ficar pronto"
-porta="$(valor_do_env AGENT_PORT)"
+porta="${AGENT_PORT:-$(valor_do_env AGENT_PORT)}"
 porta="${porta:-8080}"
 for _ in $(seq 1 60); do
-    if curl -fsS "http://127.0.0.1:${porta}/ready" >/dev/null 2>&1; then
+    if curl -fsS --max-time 6 "http://127.0.0.1:${porta}/ready" >/dev/null 2>&1; then
         echo "Pronto."
         echo "Agente:  http://127.0.0.1:${porta}"
-        porta_grafana="$(valor_do_env GRAFANA_PORT)"
+        porta_grafana="${GRAFANA_PORT:-$(valor_do_env GRAFANA_PORT)}"
         echo "Grafana: http://127.0.0.1:${porta_grafana:-3000}"
+        echo "Tempo total da subida: ${SECONDS} s (pull, build, migrações, seed e prontidão)."
         exit 0
     fi
     sleep 2

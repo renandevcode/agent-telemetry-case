@@ -153,7 +153,9 @@ fn ler_uso(usage: &Value) -> Uso {
         tokens_saida: usage["completion_tokens"].as_u64(),
         tokens_cache: usage["prompt_tokens_details"]["cached_tokens"].as_u64(),
         tokens_raciocinio: usage["completion_tokens_details"]["reasoning_tokens"].as_u64(),
-        custo: usage["cost"].as_f64(),
+        custo: usage["cost"]
+            .as_f64()
+            .filter(|n| n.is_finite() && *n >= 0.0),
     }
 }
 
@@ -169,6 +171,16 @@ pub struct Totais {
 }
 
 impl Totais {
+    /// Uma tentativa sem resposta de uso pode ter sido cobrada. Os totais conhecidos
+    /// continuam nos spans individuais; o total da tarefa não pode fingir ser completo.
+    pub fn marcar_indisponivel(&mut self) {
+        self.tokens_entrada = None;
+        self.tokens_saida = None;
+        self.tokens_cache = None;
+        self.tokens_raciocinio = None;
+        self.custo = None;
+    }
+
     pub fn zerado() -> Self {
         Totais {
             tokens_entrada: Some(0),
@@ -199,11 +211,12 @@ impl Totais {
 }
 
 fn somar_u64(acumulado: Option<u64>, valor: Option<u64>) -> Option<u64> {
-    Some(acumulado? + valor?)
+    acumulado?.checked_add(valor?)
 }
 
 fn somar_f64(acumulado: Option<f64>, valor: Option<f64>) -> Option<f64> {
-    Some(acumulado? + valor?)
+    let soma = acumulado? + valor?;
+    (soma.is_finite() && soma >= 0.0).then_some(soma)
 }
 
 pub fn json_u64(valor: Option<u64>) -> Value {
@@ -226,6 +239,14 @@ pub fn texto_f64(valor: Option<f64>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn custo_invalido_e_overflow_nao_viram_consumo_conhecido() {
+        assert_eq!(ler_uso(&json!({"cost": -1})).custo, None);
+        assert_eq!(somar_u64(Some(u64::MAX), Some(1)), None);
+        assert_eq!(somar_f64(Some(f64::MAX), Some(f64::MAX)), None);
+        assert_eq!(ler_uso(&json!({"cost": 0})).custo, Some(0.0));
+    }
 
     #[test]
     fn uso_ausente_fica_indisponivel_e_nao_zero() {
